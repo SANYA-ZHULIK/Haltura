@@ -1,10 +1,10 @@
-const CACHE_NAME = 'haltura-geo-v2';
+const CACHE_NAME = 'haltura-geo-v3';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=2',
-  './css/styles.css?v=2',
-  './js/app.js?v=2',
+  './manifest.json?v=3',
+  './css/styles.css?v=3',
+  './js/app.js?v=3',
   './js/utils.js',
   './js/storage.js',
   './js/geodesy.js',

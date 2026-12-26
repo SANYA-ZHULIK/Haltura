@@ -180,7 +180,6 @@ function renderJobCard(job, cur) {
       <span class="job-accent" style="background:${wt.colorVar}"></span>
       <div class="job-top">
         <div class="job-meta-left">
-          <span class="type-dot" style="background:${wt.colorVar}"></span>
           <span class="job-type-label">${esc(wt.shortName)}</span>
           <span>·</span>
           <span class="num">${esc(formatShortDate(job.date))}</span>
@@ -275,7 +274,6 @@ function renderJournalView(m) {
               data-val="${esc(t.id)}"
             >
               <div class="type-pill-head">
-                <span class="type-dot" style="background:${t.colorVar}"></span>
                 <span class="type-pill-name">${esc(t.shortName)}</span>
               </div>
               <div class="type-pill-foot">
@@ -353,7 +351,6 @@ function renderSummaryView(m) {
         ${m.typeStats.map((t) => `
           <div class="simple-row">
             <div class="simple-row-left">
-              <span class="type-dot" style="background:${t.colorVar}"></span>
               <div>
                 <div class="simple-row-title">${esc(t.name)}</div>
                 <div class="simple-row-sub num">${t.count} ${pluralize(t.count, 'объект', 'объекта', 'объектов')}</div>
@@ -380,7 +377,6 @@ function renderSummaryView(m) {
           ${m.clients.map((c) => `
             <div class="simple-row">
               <div class="simple-row-left">
-                <span class="type-dot" style="background:${c.debt > 0 ? 'var(--amber)' : 'var(--lime)'}"></span>
                 <div>
                   <div class="simple-row-title">${esc(c.name)}</div>
                   <div class="simple-row-sub num">
@@ -455,8 +451,7 @@ function openJobForm(jobId = null, prefill = {}) {
         <div class="type-picker-3">
           ${WORK_TYPES.map((w) => `
             <button type="button" class="type-pick-btn ${data.workTypeId === w.id ? 'active' : ''}" data-pick-type="${esc(w.id)}">
-              <span class="type-dot" style="background:${w.colorVar}"></span>
-              <span>${esc(w.shortName)}</span>
+              ${esc(w.shortName)}
             </button>
           `).join('')}
         </div>
@@ -485,18 +480,17 @@ function openJobForm(jobId = null, prefill = {}) {
         </div>
       </div>
 
-      <div class="field-row-2">
-        <div class="field">
-          <label class="field-label" for="f-client">Заказчик</label>
-          <input class="input" id="f-client" type="text" list="dl-clients" placeholder="Имя" value="${esc(data.clientName)}" />
-          <datalist id="dl-clients">
-            ${clients.map((c) => `<option value="${esc(c)}"></option>`).join('')}
-          </datalist>
-        </div>
-        <div class="field">
-          <label class="field-label" for="f-date">Дата</label>
-          <input class="input" id="f-date" type="date" value="${esc(data.date)}" required />
-        </div>
+      <div class="field">
+        <label class="field-label" for="f-client">Заказчик</label>
+        <input class="input" id="f-client" type="text" list="dl-clients" placeholder="Имя" value="${esc(data.clientName)}" />
+        <datalist id="dl-clients">
+          ${clients.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+        </datalist>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="f-date">Дата</label>
+        <input class="input" id="f-date" type="date" value="${esc(data.date)}" required />
       </div>
 
       <details class="extra-details" ${hasExtras ? 'open' : ''}>
@@ -602,8 +596,7 @@ function openJobDetails(jobId) {
   openModal('Подработка', `
     <div class="detail-top">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-secondary);">
-          <span class="type-dot" style="background:${wt.colorVar}"></span>
+        <span style="font-size:12px; color:var(--text-secondary);">
           ${esc(wt.name)}
         </span>
         <span class="badge ${st.css}">${esc(st.label)}</span>
