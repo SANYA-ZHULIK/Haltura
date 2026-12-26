@@ -1146,15 +1146,17 @@ function dismissSplash() {
   const splash = document.getElementById('app-splash');
   if (!splash) return;
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const holdMs = reduced ? 80 : 950;
-  const fadeMs = reduced ? 120 : 420;
+  const holdMs = reduced ? 60 : 860;
+  const fadeMs = reduced ? 100 : 340;
 
-  setTimeout(() => {
-    splash.classList.add('is-leaving');
+  requestAnimationFrame(() => {
     setTimeout(() => {
-      splash.remove();
-    }, fadeMs);
-  }, holdMs);
+      splash.classList.add('is-leaving');
+      setTimeout(() => {
+        splash.remove();
+      }, fadeMs);
+    }, holdMs);
+  });
 }
 
 function init() {
