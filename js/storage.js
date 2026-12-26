@@ -11,7 +11,7 @@ export const WORK_TYPES = [
     name: 'Топографические съёмки',
     singular: 'Топографическая съёмка',
     shortName: 'Топосъёмка',
-    colorVar: 'var(--lime)'
+    colorVar: 'var(--violet)'
   },
   {
     id: 'asbuilt',

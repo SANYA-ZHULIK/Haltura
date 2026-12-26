@@ -1060,15 +1060,6 @@ function openJobDetails(jobId, opts = {}) {
     </div>
 
     <div class="btn-row">
-      <button type="button" class="btn btn-secondary" data-action="toggle-handover" data-id="${esc(job.id)}">
-        ${job.handedOver ? 'Не отдан' : 'Отдан'}
-      </button>
-      <button type="button" class="btn btn-secondary" data-action="toggle-payment" data-id="${esc(job.id)}">
-        ${isPaid ? 'Не оплачено' : 'Оплачен'}
-      </button>
-    </div>
-
-    <div class="btn-row">
       <button type="button" class="btn btn-primary" data-action="edit-job" data-id="${esc(job.id)}">Изменить</button>
       <button type="button" class="btn btn-danger" data-action="delete-job" data-id="${esc(job.id)}">Удалить</button>
     </div>
@@ -1147,14 +1138,6 @@ async function handleAction(el) {
 
     case 'swipe-payment':
       closeAllSwipes();
-      togglePaymentStatus(el.dataset.id, true);
-      break;
-
-    case 'toggle-handover':
-      toggleHandedOver(el.dataset.id, true);
-      break;
-
-    case 'toggle-payment':
       togglePaymentStatus(el.dataset.id, true);
       break;
 

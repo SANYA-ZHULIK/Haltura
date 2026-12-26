@@ -28,6 +28,8 @@
   --text-primary: #F5F5F7;
   --text-secondary: #A6A6AF;
   --text-muted: #787882;
+  --accent-solid: #F5F5F7;
+  --accent-solid-ink: #0A0A0C;
 
   /* Functional Accents */
   --lime: #C8F550;
@@ -37,6 +39,7 @@
   --unpaid: #E57373;
   --unpaid-soft: rgba(229, 115, 115, 0.14);
 
+  --violet: #A78BFA;
   --amber: #FFA94D;
   --sky: #8ED1FC;
   --sky-soft: rgba(142, 209, 252, 0.15);
@@ -53,37 +56,40 @@
   --radius-pill: 999px;
 }
 
-/* Graphite Theme */
+/* Graphite Theme (Muted, low-glare surfaces) */
 [data-theme="graphite"] {
   --bg-body: #141519;
   --bg-app: #1C1E23;
   --bg-topbar: rgba(28, 30, 35, 0.92);
   --bg-surface: #25282F;
-  --bg-surface-2: #313540;
+  --bg-surface-2: #30343E;
   --bg-input: #1F2127;
   --bg-modal: #23262D;
   --bg-dock: rgba(38, 41, 49, 0.93);
-  --dock-active-bg: rgba(255, 255, 255, 0.11);
-  --dock-add-bg: rgba(255, 255, 255, 0.15);
-  --dock-add-border: rgba(255, 255, 255, 0.18);
+  --dock-active-bg: rgba(210, 218, 232, 0.1);
+  --dock-add-bg: rgba(210, 218, 232, 0.13);
+  --dock-add-border: rgba(210, 218, 232, 0.14);
   --dock-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
 
-  --border: rgba(255, 255, 255, 0.105);
-  --divider: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.2);
+  --border: rgba(210, 218, 232, 0.095);
+  --divider: rgba(210, 218, 232, 0.075);
+  --border-strong: rgba(210, 218, 232, 0.17);
 
-  --text-primary: #F3F5F9;
-  --text-secondary: #B4B9C5;
-  --text-muted: #868C9B;
+  --text-primary: #D8DCE5;
+  --text-secondary: #9CA2B0;
+  --text-muted: #767D8C;
+  --accent-solid: #B5BCC9;
+  --accent-solid-ink: #16181D;
 
-  --lime: #C8F550;
-  --lime-soft: rgba(200, 245, 80, 0.15);
+  --lime: #BEE854;
+  --lime-soft: rgba(190, 232, 84, 0.14);
   --lime-ink: #16181C;
-  --unpaid: #E67A7A;
-  --unpaid-soft: rgba(230, 122, 122, 0.16);
+  --unpaid: #E07A7A;
+  --unpaid-soft: rgba(224, 122, 122, 0.15);
+  --violet: #B197FC;
 
-  --chart-track: rgba(255, 255, 255, 0.08);
-  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-track: rgba(210, 218, 232, 0.075);
+  --chart-grid: rgba(210, 218, 232, 0.075);
 }
 
 /* Light Theme */
@@ -108,6 +114,8 @@
   --text-primary: #111114;
   --text-secondary: #52525B;
   --text-muted: #71717A;
+  --accent-solid: #111114;
+  --accent-solid-ink: #F5F5F7;
 
   --lime: #15803D;
   --lime-soft: rgba(21, 128, 61, 0.12);
@@ -116,6 +124,7 @@
   --unpaid: #C84B4B;
   --unpaid-soft: rgba(200, 75, 75, 0.11);
 
+  --violet: #7C3AED;
   --amber: #D97706;
   --sky: #2563EB;
   --sky-soft: rgba(37, 99, 235, 0.12);
@@ -292,8 +301,8 @@ button, input, select, textarea {
 }
 
 .seg-pill.active {
-  background: var(--text-primary);
-  color: var(--bg-app);
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
   font-weight: 500;
 }
 
@@ -502,9 +511,9 @@ button, input, select, textarea {
 .type-filter-btn:active { transform: scale(0.98); }
 
 .type-filter-btn.active {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--bg-app);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-solid-ink);
 }
 
 .type-filter-name {
@@ -548,7 +557,7 @@ button, input, select, textarea {
 .type-filter-btn.active .type-filter-name,
 .type-filter-btn.active .type-filter-sum,
 .type-filter-btn.active .type-filter-count {
-  color: var(--bg-app);
+  color: var(--accent-solid-ink);
 }
 
 /* Status Filter Pills */
@@ -573,9 +582,9 @@ button, input, select, textarea {
 }
 
 .filter-pill.active {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--bg-app);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-solid-ink);
   font-weight: 500;
 }
 
@@ -1385,8 +1394,8 @@ input[type="date"].input {
 }
 
 .status-seg-btn.active {
-  background: var(--text-primary);
-  color: var(--bg-app);
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
   font-weight: 500;
 }
 
@@ -1407,7 +1416,7 @@ input[type="date"].input {
 }
 
 .btn:active { transform: scale(0.98); opacity: 0.9; }
-.btn-primary { background: var(--text-primary); color: var(--bg-app); }
+.btn-primary { background: var(--accent-solid); color: var(--accent-solid-ink); }
 .btn-secondary { background: var(--bg-surface-2); border: 1px solid var(--border); color: var(--text-primary); }
 .btn-danger { background: var(--coral-soft); color: var(--coral); }
 .btn-sm { width: auto; height: 32px; padding: 0 13px; font-size: var(--fs-sm); }
