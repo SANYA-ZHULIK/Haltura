@@ -1,4 +1,4 @@
-import { WORK_TYPES, shiftMonthKey } from './storage.js';
+import { DEFAULT_CURRENCY, WORK_TYPES, getJobWorks, shiftMonthKey } from './storage.js';
 
 const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const MONTHS_SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
@@ -150,7 +150,7 @@ function buildDynamicChart(allJobs, scopedJobs, { period, monthKey, year }) {
 }
 
 export function computeMetrics(state, { period = 'month', monthKey, year }) {
-  const currency = state.settings?.currency || 'BYN';
+  const currency = DEFAULT_CURRENCY;
   const allJobs = [...(state.jobs || [])].sort((a, b) => b.date.localeCompare(a.date));
 
   const scopedJobs = allJobs.filter((j) => {
@@ -175,12 +175,20 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
   const totalContract = round2(scopedJobs.reduce((s, j) => s + numericAmount(j), 0));
 
   const typeStats = WORK_TYPES.map((wt) => {
-    const items = scopedJobs.filter((j) => j.workTypeId === wt.id);
-    const sum = round2(items.reduce((s, j) => s + numericAmount(j), 0));
+    let count = 0;
+    let sum = 0;
+    for (const j of scopedJobs) {
+      const match = getJobWorks(j).find((w) => w.workTypeId === wt.id);
+      if (match) {
+        count += 1;
+        sum += match.amount === null || match.amount === undefined ? 0 : (Number(match.amount) || 0);
+      }
+    }
+    sum = round2(sum);
     const share = totalContract > 0 ? Math.round((sum / totalContract) * 100) : 0;
     return {
       ...wt,
-      count: items.length,
+      count,
       sum,
       share
     };
