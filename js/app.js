@@ -40,7 +40,6 @@ import {
 
 let state = loadState();
 let activeView = 'journal';     // 'journal' | 'summary'
-let journalSection = 'active';  // 'active' | 'handed'
 let period = 'month';           // 'month' | 'year' | 'all'
 let selectedMonth = getCurrentMonthKey();
 let selectedYear = Number(selectedMonth.slice(0, 4));
@@ -50,8 +49,8 @@ let filterType = 'all';         // 'all' | 'topo' | 'asbuilt' | 'layout'
 let filterStatus = 'all';       // 'all' | 'awaiting_payment' | 'paid'
 let searchQuery = '';
 
-// Summary bar selection
-let activeBarIdx = 5;
+// Summary selected bar index (reset automatically on period change)
+let selectedBarIdx = null;
 
 const workspaceEl = document.getElementById('workspace');
 const btnTheme = document.getElementById('btn-theme');
@@ -60,6 +59,8 @@ const btnAddJob = document.getElementById('btn-add-job');
 const dateStepper = document.getElementById('date-stepper');
 const stepLabel = document.getElementById('btn-step-now');
 const modalBackdrop = document.getElementById('modal-backdrop');
+const modalDialog = document.getElementById('modal-dialog');
+const modalDragZone = document.getElementById('modal-drag-zone');
 const modalTitle = document.getElementById('modal-title');
 const modalBody = document.getElementById('modal-body');
 const toastHost = document.getElementById('toast-host');
@@ -72,6 +73,7 @@ const THEME_META = {
 };
 
 let isModalOpen = false;
+let modalCloseTimer = null;
 let toastTimer = null;
 let suppressClickUntil = 0;
 
@@ -110,26 +112,148 @@ function applyTheme(theme) {
 }
 
 function openModal(title, html) {
+  clearTimeout(modalCloseTimer);
   modalTitle.textContent = title;
   modalBody.innerHTML = html;
   modalBody.scrollTop = 0;
-  isModalOpen = true;
-  document.body.classList.add('modal-open');
-  document.body.style.overflow = 'hidden';
-  modalBackdrop.setAttribute('aria-hidden', 'false');
-  requestAnimationFrame(() => modalBackdrop.classList.add('is-open'));
+
+  modalDialog.classList.remove('is-dragging');
+  modalBackdrop.classList.remove('is-dragging');
+  modalDialog.style.transform = '';
+  modalBackdrop.style.opacity = '';
+
+  if (!isModalOpen) {
+    isModalOpen = true;
+    document.body.classList.add('modal-open');
+    document.body.style.overflow = 'hidden';
+    modalBackdrop.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => modalBackdrop.classList.add('is-open'));
+  }
 }
 
 function closeModal() {
   if (!isModalOpen) return;
   isModalOpen = false;
+
+  if (document.activeElement && modalDialog.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+
+  modalDialog.classList.remove('is-dragging');
+  modalBackdrop.classList.remove('is-dragging');
+  modalDialog.style.transform = '';
+  modalBackdrop.style.opacity = '';
+
   modalBackdrop.classList.remove('is-open');
   modalBackdrop.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('modal-open');
   document.body.style.overflow = '';
-  setTimeout(() => {
+
+  clearTimeout(modalCloseTimer);
+  modalCloseTimer = setTimeout(() => {
     if (!isModalOpen) modalBody.innerHTML = '';
-  }, 220);
+  }, 330);
+}
+
+// Onyx-style swipe-down dismiss gesture for all modal sheets
+function initModalSwipeDown() {
+  let startY = 0;
+  let currentY = 0;
+  let startTime = 0;
+  let dragging = false;
+  let canDragFromBody = false;
+
+  function onStart(clientY, fromHeader) {
+    if (!isModalOpen) return;
+    startY = clientY;
+    currentY = clientY;
+    startTime = performance.now();
+    dragging = fromHeader;
+    canDragFromBody = !fromHeader && modalBody.scrollTop <= 0;
+    if (dragging) {
+      modalDialog.classList.add('is-dragging');
+      modalBackdrop.classList.add('is-dragging');
+    }
+  }
+
+  function onMove(clientY, event) {
+    if (!isModalOpen) return;
+    const dy = clientY - startY;
+
+    if (!dragging && canDragFromBody) {
+      if (dy > 8 && modalBody.scrollTop <= 0) {
+        dragging = true;
+        startY = clientY;
+        startTime = performance.now();
+        modalDialog.classList.add('is-dragging');
+        modalBackdrop.classList.add('is-dragging');
+      } else if (dy < -4) {
+        canDragFromBody = false;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (!dragging) return;
+    currentY = clientY;
+    const clampedDy = Math.max(0, currentY - startY);
+    if (clampedDy > 0 && event.cancelable) event.preventDefault();
+    modalDialog.style.transform = `translateY(${clampedDy}px)`;
+    modalBackdrop.style.opacity = String(Math.max(0.15, 1 - clampedDy / 380));
+  }
+
+  function onEnd() {
+    if (!dragging) {
+      canDragFromBody = false;
+      return;
+    }
+    const dy = Math.max(0, currentY - startY);
+    const elapsed = Math.max(1, performance.now() - startTime);
+    const velocity = dy / elapsed;
+
+    dragging = false;
+    canDragFromBody = false;
+
+    if (dy > 95 || (dy > 32 && velocity > 0.45)) {
+      closeModal();
+    } else {
+      modalDialog.classList.remove('is-dragging');
+      modalBackdrop.classList.remove('is-dragging');
+      modalDialog.style.transform = '';
+      modalBackdrop.style.opacity = '';
+    }
+  }
+
+  modalDragZone.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button')) return;
+    onStart(e.touches[0].clientY, true);
+  }, { passive: true });
+
+  modalBody.addEventListener('touchstart', (e) => {
+    if (e.target.closest('input, select, textarea')) return;
+    onStart(e.touches[0].clientY, false);
+  }, { passive: true });
+
+  modalDialog.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1) onMove(e.touches[0].clientY, e);
+  }, { passive: false });
+
+  modalDialog.addEventListener('touchend', onEnd, { passive: true });
+  modalDialog.addEventListener('touchcancel', onEnd, { passive: true });
+
+  modalDragZone.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) return;
+    onStart(e.clientY, true);
+    const onMouseMove = (ev) => onMove(ev.clientY, ev);
+    const onMouseUp = () => {
+      onEnd();
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  });
 }
 
 function getMetrics() {
@@ -152,11 +276,9 @@ function syncControls() {
   }
 }
 
-function getFilteredJobs(m, section = journalSection) {
+function getFilteredJobs(m) {
   const q = searchQuery.trim().toLowerCase();
-  const wantHanded = section === 'handed';
   return m.scopedJobs.filter((j) => {
-    if (Boolean(j.handedOver) !== wantHanded) return false;
     if (filterType !== 'all' && j.workTypeId !== filterType) return false;
     if (filterStatus !== 'all' && j.status !== filterStatus) return false;
     if (q) {
@@ -178,19 +300,20 @@ function renderJobCard(job, cur) {
     ? `<div class="job-amount num ${isPaid ? 'is-paid' : 'is-unpaid'}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>`
     : `<div class="job-amount is-empty">Не указана</div>`;
 
-  const swipeLabel = job.handedOver ? '↩ Вернуть' : '✓ Отдать';
+  const swipeLabel = job.handedOver ? '↩ Снять отметку' : '✓ Отдан';
   const swipeClass = job.handedOver ? 'is-restore' : 'is-handover';
 
   return `
     <div class="swipe-row" data-swipe-id="${esc(job.id)}">
       <div class="swipe-bg ${swipeClass}" aria-hidden="true">${swipeLabel}</div>
-      <article class="job-card" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
+      <article class="job-card ${job.handedOver ? 'is-handed' : ''}" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
         <span class="job-accent" style="background:${wt.colorVar}"></span>
         <div class="job-top">
           <div class="job-meta-left">
             <span class="job-type-label">${esc(wt.shortName)}</span>
             <span>·</span>
             <span class="num">${esc(formatShortDate(job.date))}</span>
+            ${job.handedOver ? `<span>· Отдан</span>` : ''}
           </div>
           <span class="status-text ${st.css}">${esc(st.label)}</span>
         </div>
@@ -211,26 +334,21 @@ function renderJobCard(job, cur) {
 
 function renderJobsFeedHTML(m) {
   const cur = m.currency;
-  const jobs = getFilteredJobs(m, journalSection);
+  const jobs = getFilteredJobs(m);
   const hasFilter = filterType !== 'all' || filterStatus !== 'all' || searchQuery.trim().length > 0;
 
   const filterInfo = hasFilter ? `
     <div class="active-filter-row">
-      <span class="num">${jobs.length} из ${m.scopedJobs.filter((j) => Boolean(j.handedOver) === (journalSection === 'handed')).length}</span>
+      <span class="num">${jobs.length} из ${m.scopedJobs.length}</span>
       <button type="button" class="link-btn" data-action="reset-filters">Сбросить</button>
     </div>
   ` : '';
 
   if (jobs.length === 0) {
-    const emptyMsg = hasFilter
-      ? 'Ничего не найдено'
-      : journalSection === 'handed'
-        ? 'Отданных объектов пока нет'
-        : 'Подработок пока нет';
     return `
       ${filterInfo}
       <div class="empty-box">
-        <div>${emptyMsg}</div>
+        <div>${hasFilter ? 'Ничего не найдено' : 'Подработок пока нет'}</div>
         ${hasFilter ? `<button type="button" class="btn btn-secondary btn-sm" data-action="reset-filters">Показать все</button>` : ''}
       </div>
     `;
@@ -252,9 +370,6 @@ function renderJournalView(m) {
       <button type="button" class="btn btn-primary btn-sm" data-action="clear-demo">Очистить</button>
     </div>
   ` : '';
-
-  const activeCount = m.scopedJobs.filter((j) => !j.handedOver).length;
-  const handedCount = m.scopedJobs.filter((j) => j.handedOver).length;
 
   return `
     ${demoBanner}
@@ -286,6 +401,19 @@ function renderJournalView(m) {
       </div>
 
       <div class="type-filter-grid">
+        <button
+          type="button"
+          class="type-filter-btn ${filterType === 'all' ? 'active' : ''}"
+          data-action="toggle-type-filter"
+          data-val="all"
+        >
+          <span class="type-filter-name">Все виды</span>
+          <div class="type-filter-foot">
+            <span class="type-filter-sum num">${formatMoney(m.totalContract, cur)}</span>
+            <span class="type-filter-count num">${m.scopedJobs.length}</span>
+          </div>
+        </button>
+
         ${m.typeStats.map((t) => `
           <button
             type="button"
@@ -300,17 +428,6 @@ function renderJournalView(m) {
             </div>
           </button>
         `).join('')}
-      </div>
-
-      <div class="section-switch" role="tablist" aria-label="Раздел списка">
-        <button type="button" class="section-switch-btn ${journalSection === 'active' ? 'active' : ''}" data-action="switch-section" data-val="active">
-          <span>Текущие</span>
-          <span class="switch-count num">${activeCount}</span>
-        </button>
-        <button type="button" class="section-switch-btn ${journalSection === 'handed' ? 'active' : ''}" data-action="switch-section" data-val="handed">
-          <span>Отданные</span>
-          <span class="switch-count num">${handedCount}</span>
-        </button>
       </div>
 
       <div class="filter-pills">
@@ -328,40 +445,65 @@ function renderJournalView(m) {
 
 function renderSummaryView(m) {
   const cur = m.currency;
-  const maxBar = Math.max(...m.sixMonths.map((b) => b.received), 1);
-  const clampedIdx = Math.min(m.sixMonths.length - 1, Math.max(0, activeBarIdx));
-  const activeBar = m.sixMonths[clampedIdx];
-  const sixTotal = m.sixMonths.reduce((s, b) => s + b.received, 0);
+  const chart = m.chart;
+  const buckets = chart.buckets;
+  const rawIdx = selectedBarIdx === null ? chart.defaultIdx : selectedBarIdx;
+  const activeIdx = Math.min(Math.max(0, buckets.length - 1), Math.max(0, rawIdx));
+  const activeBucket = buckets[activeIdx] || { fullLabel: '', paid: 0, unpaid: 0, total: 0, count: 0 };
+
+  const maxVal = Math.max(...buckets.map((b) => Math.max(b.paid, b.total)), 1);
+  const cols = Math.max(1, buckets.length);
 
   return `
     <section class="panel">
       <div class="panel-head">
-        <h2 class="panel-title">6 месяцев</h2>
-        <span class="num" style="font-size:15px; font-weight:700; color:var(--lime);">${formatMoney(sixTotal, cur)}</span>
+        <h2 class="panel-title">${esc(chart.title)}</h2>
+        <span style="font-size:var(--fs-sm); color:var(--text-muted);">${esc(chart.subtitle)}</span>
       </div>
-      <div class="mbar-readout">
-        <span style="color:var(--text-secondary);">${esc(formatMonthCompact(activeBar.monthKey))}</span>
-        <strong class="num">${formatMoney(activeBar.received, cur)}</strong>
+
+      <div class="kpi-big num" style="margin-bottom:4px;">
+        ${formatNumber(m.received)}<span class="unit">${esc(cur)}</span>
       </div>
-      <div class="month-bars">
-        ${m.sixMonths.map((b, i) => {
-          const pct = b.received > 0 ? Math.max(10, Math.round((b.received / maxBar) * 100)) : 0;
-          return `
-            <button type="button" class="mbar-col ${i === clampedIdx ? 'active' : ''}" data-action="pick-bar" data-idx="${i}">
-              <div class="mbar-track">
-                <div class="mbar-fill" style="height:${pct}%"></div>
-              </div>
-              <span class="mbar-lbl">${esc(b.label)}</span>
-            </button>
-          `;
-        }).join('')}
+
+      <div class="summary-hero-stats">
+        <div>
+          <div class="kpi-label">Не оплачено</div>
+          <div class="kpi-val num ${m.awaitingSum > 0 ? 'is-unpaid' : ''}">${formatMoney(m.awaitingSum, cur)}</div>
+        </div>
+        <div style="text-align:right;">
+          <div class="kpi-label">Объектов</div>
+          <div class="kpi-val num">${m.scopedJobs.length}</div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--divider);">
+        <div class="chart-readout">
+          <span style="color:var(--text-secondary);">${esc(activeBucket.fullLabel)} · ${activeBucket.count}</span>
+          <strong class="num">${formatMoney(activeBucket.paid, cur)}</strong>
+        </div>
+
+        <div class="chart-bars" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr));">
+          ${buckets.map((b, i) => {
+            const val = b.paid > 0 ? b.paid : b.total;
+            const pct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 0;
+            const barBg = b.paid > 0 ? 'var(--lime)' : 'var(--unpaid)';
+            return `
+              <button type="button" class="mbar-col ${i === activeIdx ? 'active' : ''}" data-action="pick-bar" data-idx="${i}">
+                <div class="mbar-track">
+                  <div class="mbar-fill" style="height:${pct}%; background:${barBg};"></div>
+                </div>
+                <span class="mbar-lbl">${esc(b.label)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
       </div>
     </section>
 
     <section class="panel">
       <div class="panel-head">
         <h2 class="panel-title">Виды работ</h2>
-        <span class="num" style="font-size:15px; color:var(--text-secondary);">${formatMoney(m.totalContract, cur)}</span>
+        <span class="num" style="font-size:var(--fs-base); color:var(--text-secondary);">${formatMoney(m.totalContract, cur)}</span>
       </div>
       <div class="simple-list">
         ${m.typeStats.map((t) => `
@@ -373,7 +515,7 @@ function renderSummaryView(m) {
               </div>
             </div>
             <div style="text-align:right;">
-              <div class="num" style="font-size:16px; font-weight:700;">${formatMoney(t.sum, cur)}</div>
+              <div class="num" style="font-size:var(--fs-lg); font-weight:700;">${formatMoney(t.sum, cur)}</div>
               <div class="simple-row-sub num">${t.share}%</div>
             </div>
           </div>
@@ -384,7 +526,7 @@ function renderSummaryView(m) {
 }
 
 // =========================================================================
-// SWIPE-RIGHT TO MARK HANDED OVER ("Отданные") / RESTORE
+// SWIPE-RIGHT TO TOGGLE DIMMED "ОТДАН" STATE IN PLACE
 // =========================================================================
 function toggleHandedOver(jobId, withUndo = true) {
   const job = state.jobs.find((j) => j.id === jobId);
@@ -394,7 +536,7 @@ function toggleHandedOver(jobId, withUndo = true) {
   persist();
   render();
 
-  const msg = job.handedOver ? 'Перенесено в Отданные' : 'Возвращено в Текущие';
+  const msg = job.handedOver ? 'Отмечен как отдан' : 'Отметка «Отдан» снята';
   showToast(
     msg,
     withUndo
@@ -419,7 +561,7 @@ function bindSwipeCards(root) {
     let startY = 0;
     let startTime = 0;
     let dx = 0;
-    let locked = null; // null | 'horizontal' | 'vertical'
+    let locked = null;
     let active = false;
 
     const begin = (x, y) => {
@@ -450,7 +592,7 @@ function bindSwipeCards(root) {
 
       if (locked !== 'horizontal') return;
       if (ev && ev.cancelable) ev.preventDefault();
-      dx = Math.max(0, Math.min(148, diffX));
+      dx = Math.max(0, Math.min(140, diffX));
       card.style.transform = `translateX(${dx}px)`;
     };
 
@@ -467,19 +609,16 @@ function bindSwipeCards(root) {
       const velocity = dx / elapsed;
       row.classList.remove('is-swiping');
       suppressClickUntil = performance.now() + 320;
+      card.style.transform = '';
 
-      if (dx >= 84 || (dx >= 44 && velocity > 0.45)) {
-        card.style.transform = 'translateX(105%)';
-        setTimeout(() => toggleHandedOver(jobId, true), 170);
-      } else {
-        card.style.transform = '';
+      if (dx >= 80 || (dx >= 44 && velocity > 0.45)) {
+        setTimeout(() => toggleHandedOver(jobId, true), 120);
       }
 
       dx = 0;
       locked = null;
     };
 
-    // Touch events (iOS & Android)
     row.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) return;
       begin(e.touches[0].clientX, e.touches[0].clientY);
@@ -493,7 +632,6 @@ function bindSwipeCards(root) {
     row.addEventListener('touchend', finish, { passive: true });
     row.addEventListener('touchcancel', finish, { passive: true });
 
-    // Mouse drag support (desktop convenience)
     row.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       begin(e.clientX, e.clientY);
@@ -568,7 +706,7 @@ function openJobForm(jobId = null, prefill = {}) {
         <div class="type-picker-3">
           ${WORK_TYPES.map((w) => `
             <button type="button" class="type-pick-btn ${data.workTypeId === w.id ? 'active' : ''}" data-pick-type="${esc(w.id)}">
-              ${esc(w.shortName)}
+              ${esc(w.singular)}
             </button>
           `).join('')}
         </div>
@@ -665,7 +803,6 @@ function openJobForm(jobId = null, prefill = {}) {
     } else {
       state.jobs.unshift(normalized);
       state.isDemo = false;
-      journalSection = 'active';
       if (period === 'month') selectedMonth = normalized.date.slice(0, 7);
       if (period === 'year') selectedYear = Number(normalized.date.slice(0, 4));
       showToast('Добавлено');
@@ -689,7 +826,7 @@ function openJobDetails(jobId) {
   openModal('Подработка', `
     <div class="detail-top">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:13.5px; color:var(--text-secondary);">
+        <span style="font-size:var(--fs-sm); color:var(--text-secondary);">
           ${esc(wt.name)}
         </span>
         <span class="status-text ${st.css}">${esc(st.label)}</span>
@@ -698,19 +835,19 @@ function openJobDetails(jobId) {
         ? `<div class="detail-sum num" style="color:${job.status === 'paid' ? 'var(--lime)' : 'var(--unpaid)'}">${formatNumber(job.amount)}<span class="unit">${esc(cur)}</span></div>`
         : `<div class="detail-sum is-empty">Сумма не указана</div>`
       }
-      <div style="font-size:17px; font-weight:600;">${esc(job.title)}</div>
+      <div style="font-size:var(--fs-lg); font-weight:600;">${esc(job.title)}</div>
     </div>
 
     <div>
       <div class="detail-kv"><span class="detail-k">Дата</span><span class="detail-v num">${esc(formatFullDate(job.date))}</span></div>
       ${job.phone ? `<div class="detail-kv"><span class="detail-k">Телефон</span><a class="detail-v detail-link num" href="${esc(telHref)}">${esc(job.phone)}</a></div>` : ''}
-      <div class="detail-kv"><span class="detail-k">Раздел</span><span class="detail-v">${job.handedOver ? 'Отданные' : 'Текущие'}</span></div>
+      <div class="detail-kv"><span class="detail-k">Сдача</span><span class="detail-v">${job.handedOver ? 'Отдан' : 'Не отдан'}</span></div>
     </div>
 
     ${job.note ? `<div class="detail-note">${esc(job.note)}</div>` : ''}
 
     <button type="button" class="btn btn-secondary" data-action="toggle-handover" data-id="${esc(job.id)}">
-      ${job.handedOver ? 'Вернуть в текущие' : 'Отметить как отдан'}
+      ${job.handedOver ? 'Снять отметку «Отдан»' : 'Отметить как отдан'}
     </button>
 
     <div class="btn-row">
@@ -847,15 +984,12 @@ async function handleAction(el) {
       break;
     }
 
-    case 'switch-section':
-      journalSection = el.dataset.val === 'handed' ? 'handed' : 'active';
+    case 'toggle-type-filter': {
+      const val = el.dataset.val || 'all';
+      filterType = val === 'all' || filterType === val ? 'all' : val;
       render();
       break;
-
-    case 'toggle-type-filter':
-      filterType = filterType === el.dataset.val ? 'all' : el.dataset.val;
-      render();
-      break;
+    }
 
     case 'filter-status':
       filterStatus = el.dataset.val || 'all';
@@ -870,7 +1004,7 @@ async function handleAction(el) {
       break;
 
     case 'pick-bar':
-      activeBarIdx = Number(el.dataset.idx) || 0;
+      selectedBarIdx = Number(el.dataset.idx);
       render();
       break;
 
@@ -925,6 +1059,7 @@ async function handleAction(el) {
 
 function init() {
   applyTheme(state.settings.theme);
+  initModalSwipeDown();
 
   btnTheme.addEventListener('click', () => {
     const idx = THEMES.indexOf(state.settings.theme);
@@ -941,6 +1076,7 @@ function init() {
   document.querySelectorAll('.seg-pill[data-period]').forEach((b) => {
     b.addEventListener('click', () => {
       period = b.dataset.period;
+      selectedBarIdx = null;
       render(true);
     });
   });
@@ -949,6 +1085,7 @@ function init() {
     b.addEventListener('click', () => {
       if (activeView === b.dataset.view) return;
       activeView = b.dataset.view;
+      selectedBarIdx = null;
       window.scrollTo({ top: 0, behavior: 'instant' });
       render(true);
     });
@@ -957,18 +1094,21 @@ function init() {
   document.getElementById('btn-step-prev').addEventListener('click', () => {
     if (period === 'month') selectedMonth = shiftMonthKey(selectedMonth, -1);
     if (period === 'year') selectedYear -= 1;
+    selectedBarIdx = null;
     render(true);
   });
 
   document.getElementById('btn-step-next').addEventListener('click', () => {
     if (period === 'month') selectedMonth = shiftMonthKey(selectedMonth, 1);
     if (period === 'year') selectedYear += 1;
+    selectedBarIdx = null;
     render(true);
   });
 
   stepLabel.addEventListener('click', () => {
     selectedMonth = getCurrentMonthKey();
     selectedYear = Number(selectedMonth.slice(0, 4));
+    selectedBarIdx = null;
     render(true);
   });
 

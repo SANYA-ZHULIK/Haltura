@@ -14,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="manifest" href="./manifest.json?v=5" />
-  <link rel="icon" type="image/png" href="./assets/favicon.png?v=5" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png?v=5" />
-  <link rel="stylesheet" href="./css/styles.css?v=5" />
+  <link rel="manifest" href="./manifest.json?v=6" />
+  <link rel="icon" type="image/png" href="./assets/favicon.png?v=6" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png?v=6" />
+  <link rel="stylesheet" href="./css/styles.css?v=6" />
 </head>
 <body>
   <div class="app">
@@ -25,7 +25,7 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark">
-          <img class="brand-logo" src="./assets/logo.png?v=5" alt="Levak" />
+          <img class="brand-logo" src="./assets/logo.png?v=6" alt="Levak" />
         </span>
         <h1 class="brand-name">Levak</h1>
       </div>
@@ -91,14 +91,17 @@
     </nav>
   </div>
 
-  <!-- Modal Dialog -->
+  <!-- Swipe-Down Bottom Sheet / Modal Dialog -->
   <div class="modal-backdrop" id="modal-backdrop" aria-hidden="true">
     <div class="modal" id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-header">
-        <h2 class="modal-title" id="modal-title">Подработка</h2>
-        <button class="icon-btn icon-btn-sm" id="btn-modal-close" type="button" aria-label="Закрыть">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+      <div class="modal-drag-zone" id="modal-drag-zone">
+        <div class="modal-handle"></div>
+        <div class="modal-header">
+          <h2 class="modal-title" id="modal-title">Подработка</h2>
+          <button class="icon-btn icon-btn-sm" id="btn-modal-close" type="button" aria-label="Закрыть">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
       </div>
       <div class="modal-body" id="modal-body"></div>
     </div>
@@ -107,6 +110,6 @@
   <div class="toast-host" id="toast-host" aria-live="polite"></div>
   <input type="file" id="import-file-input" accept="application/json,.json" hidden />
 
-  <script type="module" src="./js/app.js?v=5"></script>
+  <script type="module" src="./js/app.js?v=6"></script>
 </body>
 </html>

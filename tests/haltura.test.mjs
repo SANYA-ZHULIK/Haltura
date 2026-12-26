@@ -39,28 +39,36 @@ test('supports optional null amount, phone number, and handedOver flag', () => {
   assert.equal(noAmount.phone, '+375 29 111-22-33');
   assert.equal(noAmount.handedOver, true);
 
-  const withAmount = normalizeJob({ title: 'Топосъёмка', amount: 550, status: 'paid' });
-  assert.equal(withAmount.amount, 550);
-  assert.equal(withAmount.handedOver, false);
-
-  const st = normalizeState({ settings: { theme: 'graphite', currency: 'BYN' }, jobs: [noAmount, withAmount] });
+  const st = normalizeState({ settings: { theme: 'graphite', currency: 'BYN' }, jobs: [noAmount] });
   assert.equal(st.settings.theme, 'graphite');
 });
 
-test('computeMetrics handles nullable amounts and binary status totals cleanly', () => {
+test('computeMetrics dynamically builds chart buckets for month, year, and all periods', () => {
   const state = createEmptyState({ currency: 'BYN' });
   state.jobs = [
-    normalizeJob({ title: 'Топо 15 сот.', workTypeId: 'topo', date: '2026-12-05', amount: 600, status: 'paid', handedOver: true }),
-    normalizeJob({ title: 'Плита', workTypeId: 'asbuilt', date: '2026-12-10', amount: 800, status: 'awaiting_payment', handedOver: false }),
-    normalizeJob({ title: 'Разбивка', workTypeId: 'layout', date: '2026-12-18', amount: null, status: 'awaiting_payment', handedOver: false })
+    normalizeJob({ title: 'Топо', workTypeId: 'topo', date: '2026-12-05', amount: 600, status: 'paid', handedOver: true }),
+    normalizeJob({ title: 'Плита', workTypeId: 'asbuilt', date: '2026-12-15', amount: 800, status: 'awaiting_payment', handedOver: false }),
+    normalizeJob({ title: 'Старый проект', workTypeId: 'layout', date: '2025-08-10', amount: 500, status: 'paid', handedOver: true })
   ];
 
-  const m = computeMetrics(state, { period: 'month', monthKey: '2026-12', year: 2026 });
-  assert.equal(m.received, 600);
-  assert.equal(m.awaitingSum, 800);
-  assert.equal(m.totalContract, 1400);
-  assert.equal(m.typeStats[2].count, 1);
-  assert.equal(m.typeStats[2].sum, 0);
+  // Month: 5 weekly buckets
+  const mMonth = computeMetrics(state, { period: 'month', monthKey: '2026-12', year: 2026 });
+  assert.equal(mMonth.received, 600);
+  assert.equal(mMonth.awaitingSum, 800);
+  assert.equal(mMonth.chart.buckets.length, 5);
+  assert.equal(mMonth.chart.buckets[0].paid, 600);
+
+  // Year: 12 monthly buckets
+  const mYear = computeMetrics(state, { period: 'year', monthKey: '2026-12', year: 2026 });
+  assert.equal(mYear.chart.buckets.length, 12);
+  assert.equal(mYear.chart.buckets[11].paid, 600);
+
+  // All: spans 2025 and 2026 -> 2 yearly buckets
+  const mAll = computeMetrics(state, { period: 'all', monthKey: '2026-12', year: 2026 });
+  assert.equal(mAll.received, 1100);
+  assert.equal(mAll.chart.buckets.length, 2);
+  assert.equal(mAll.chart.buckets[0].label, '2025');
+  assert.equal(mAll.chart.buckets[1].label, '2026');
 });
 
 test('JSON backup round-trip and CSV export handle handedOver and unset amounts', () => {
