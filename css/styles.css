@@ -1512,42 +1512,100 @@ input[type="date"].input {
   gap: 12px;
 }
 
-/* Toast */
-.toast-host {
+/* =========================================================================
+   LAUNCH SPLASH ANIMATION
+   ========================================================================= */
+.app-splash {
   position: fixed;
-  top: calc(16px + env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 200;
-  pointer-events: none;
-  width: min(92vw, 360px);
-}
-
-.toast {
-  pointer-events: auto;
-  background: var(--bg-surface-2);
-  color: var(--text-primary);
-  border: 1px solid var(--border-strong);
-  padding: 10px 15px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-sm);
-  font-weight: 500;
+  inset: 0;
+  z-index: 300;
+  background: var(--bg-app);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-  animation: toastPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.toast-undo {
-  border: none;
-  background: transparent;
-  color: var(--lime);
-  font-size: var(--fs-sm);
+.app-splash.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.32s ease;
+}
+
+.app-splash.is-leaving .splash-inner {
+  transform: scale(1.06);
+  opacity: 0;
+}
+
+.splash-icon-wrap {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.splash-glow {
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 196, 54, 0.26) 0%, rgba(255, 196, 54, 0) 68%);
+  animation: splashGlow 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+[data-theme="light"] .splash-glow {
+  background: radial-gradient(circle, rgba(217, 150, 12, 0.2) 0%, rgba(217, 150, 12, 0) 68%);
+}
+
+.splash-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 26px;
+  border: 1.5px solid rgba(255, 200, 66, 0.38);
+  opacity: 0;
+  animation: splashRing 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.14s forwards;
+}
+
+.splash-icon {
+  position: relative;
+  z-index: 1;
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  background: #000000;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  animation: splashIconIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-theme="light"] .splash-icon {
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.16);
+}
+
+.splash-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.splash-title {
+  font-size: 20px;
   font-weight: 600;
-  cursor: pointer;
-  padding: 0 2px;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  opacity: 0;
+  animation: splashTitleIn 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards;
 }
 
 @keyframes fadeSlide {
@@ -1555,7 +1613,62 @@ input[type="date"].input {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes toastPop {
-  from { opacity: 0; transform: translateY(-8px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes splashIconIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes splashTitleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes splashGlow {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+
+@keyframes splashRing {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-glow,
+  .splash-ring,
+  .splash-icon,
+  .splash-title {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .splash-ring { display: none; }
 }

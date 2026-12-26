@@ -63,7 +63,6 @@ const modalDialog = document.getElementById('modal-dialog');
 const modalDragZone = document.getElementById('modal-drag-zone');
 const modalTitle = document.getElementById('modal-title');
 const modalBody = document.getElementById('modal-body');
-const toastHost = document.getElementById('toast-host');
 const importFileInput = document.getElementById('import-file-input');
 
 const THEME_META = {
@@ -73,33 +72,11 @@ const THEME_META = {
 };
 
 let isModalOpen = false;
-let openDetailJobId = null;
 let modalCloseTimer = null;
-let toastTimer = null;
 let suppressClickUntil = 0;
 
 function persist() {
   saveState(state);
-}
-
-function showToast(msg, undoAction = null) {
-  toastHost.innerHTML = `
-    <div class="toast">
-      <span>${esc(msg)}</span>
-      ${undoAction ? `<button type="button" class="toast-undo" id="btn-toast-undo">Отменить</button>` : ''}
-    </div>
-  `;
-  if (undoAction) {
-    document.getElementById('btn-toast-undo')?.addEventListener('click', () => {
-      undoAction();
-      toastHost.innerHTML = '';
-      clearTimeout(toastTimer);
-    });
-  }
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastHost.innerHTML = '';
-  }, undoAction ? 3600 : 2200);
 }
 
 function applyTheme(theme) {
@@ -136,7 +113,6 @@ function openModal(title, html, { preserveScroll = false } = {}) {
 function closeModal() {
   if (!isModalOpen) return;
   isModalOpen = false;
-  openDetailJobId = null;
 
   if (document.activeElement && modalDialog.contains(document.activeElement)) {
     document.activeElement.blur();
@@ -590,66 +566,21 @@ function closeAllSwipes(exceptRow = null) {
   });
 }
 
-function toggleHandedOver(jobId, withUndo = true) {
+function toggleHandedOver(jobId) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  const prevHanded = Boolean(job.handedOver);
-  const prevAt = job.handedOverAt || '';
-
-  job.handedOver = !prevHanded;
+  job.handedOver = !Boolean(job.handedOver);
   job.handedOverAt = job.handedOver ? getTodayISO() : '';
   persist();
   render();
-  if (isModalOpen && openDetailJobId === jobId) {
-    openJobDetails(jobId, { preserveScroll: true });
-  }
-
-  const msg = job.handedOver ? 'Отмечен как отдан' : 'Отмечен как не отдан';
-  showToast(
-    msg,
-    withUndo
-      ? () => {
-          const target = state.jobs.find((j) => j.id === jobId);
-          if (!target) return;
-          target.handedOver = prevHanded;
-          target.handedOverAt = prevAt;
-          persist();
-          render();
-          if (isModalOpen && openDetailJobId === jobId) {
-            openJobDetails(jobId, { preserveScroll: true });
-          }
-        }
-      : null
-  );
 }
 
-function togglePaymentStatus(jobId, withUndo = true) {
+function togglePaymentStatus(jobId) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  const prevStatus = job.status;
-  job.status = prevStatus === 'paid' ? 'awaiting_payment' : 'paid';
+  job.status = job.status === 'paid' ? 'awaiting_payment' : 'paid';
   persist();
   render();
-  if (isModalOpen && openDetailJobId === jobId) {
-    openJobDetails(jobId, { preserveScroll: true });
-  }
-
-  const msg = job.status === 'paid' ? 'Отмечен как оплачен' : 'Отмечен как не оплачено';
-  showToast(
-    msg,
-    withUndo
-      ? () => {
-          const target = state.jobs.find((j) => j.id === jobId);
-          if (!target) return;
-          target.status = prevStatus;
-          persist();
-          render();
-          if (isModalOpen && openDetailJobId === jobId) {
-            openJobDetails(jobId, { preserveScroll: true });
-          }
-        }
-      : null
-  );
 }
 
 function bindSwipeCards(root) {
@@ -832,7 +763,6 @@ function renderWorkEntryHTML(entry, cur, canRemove) {
 }
 
 function openJobForm(jobId = null) {
-  openDetailJobId = null;
   const job = jobId ? state.jobs.find((j) => j.id === jobId) : null;
   const cur = DEFAULT_CURRENCY;
   const data = job || {
@@ -959,9 +889,13 @@ function openJobForm(jobId = null) {
     e.preventDefault();
     const editId = form.dataset.editId;
     const existing = editId ? state.jobs.find((j) => j.id === editId) : null;
-    const title = form.querySelector('#f-title').value.trim();
+    const titleEl = form.querySelector('#f-title');
+    const title = titleEl.value.trim();
 
-    if (!title) return showToast('Укажите объект');
+    if (!title) {
+      titleEl.focus();
+      return;
+    }
 
     const works = [...worksListEl.querySelectorAll('.work-entry')].map((entry) => {
       const rawAmountStr = entry.querySelector('.work-amount-input').value.trim();
@@ -973,7 +907,7 @@ function openJobForm(jobId = null) {
       };
     });
 
-    if (works.length === 0) return showToast('Добавьте хотя бы одну работу');
+    if (works.length === 0) return;
 
     const normalized = normalizeJob({
       id: existing?.id || uid(),
@@ -990,13 +924,11 @@ function openJobForm(jobId = null) {
     if (existing) {
       const idx = state.jobs.findIndex((j) => j.id === existing.id);
       state.jobs[idx] = normalized;
-      showToast('Сохранено');
     } else {
       state.jobs.unshift(normalized);
       state.isDemo = false;
       if (period === 'month') selectedMonth = normalized.date.slice(0, 7);
       if (period === 'year') selectedYear = Number(normalized.date.slice(0, 4));
-      showToast('Добавлено');
     }
 
     persist();
@@ -1008,7 +940,6 @@ function openJobForm(jobId = null) {
 function openJobDetails(jobId, opts = {}) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  openDetailJobId = job.id;
 
   const cur = DEFAULT_CURRENCY;
   const works = getJobWorks(job);
@@ -1067,7 +998,6 @@ function openJobDetails(jobId, opts = {}) {
 }
 
 function openSettingsModal() {
-  openDetailJobId = null;
   const theme = state.settings.theme;
 
   openModal('Настройки', `
@@ -1133,12 +1063,12 @@ async function handleAction(el) {
 
     case 'swipe-handover':
       closeAllSwipes();
-      toggleHandedOver(el.dataset.id, true);
+      toggleHandedOver(el.dataset.id);
       break;
 
     case 'swipe-payment':
       closeAllSwipes();
-      togglePaymentStatus(el.dataset.id, true);
+      togglePaymentStatus(el.dataset.id);
       break;
 
     case 'delete-job': {
@@ -1148,7 +1078,6 @@ async function handleAction(el) {
       persist();
       closeModal();
       render();
-      showToast('Удалено');
       break;
     }
 
@@ -1185,7 +1114,6 @@ async function handleAction(el) {
 
     case 'export-json':
       downloadFile(exportStateJSON(state), `levak-${getTodayISO()}.json`, 'application/json');
-      showToast('JSON сохранён');
       break;
 
     case 'import-json':
@@ -1195,7 +1123,6 @@ async function handleAction(el) {
 
     case 'export-csv':
       downloadFile(exportJobsCSV(state), `levak-${getTodayISO()}.csv`, 'text/csv;charset=utf-8');
-      showToast('CSV сохранён');
       break;
 
     case 'clear-demo':
@@ -1203,7 +1130,6 @@ async function handleAction(el) {
       persist();
       closeModal();
       render(true);
-      showToast('Очищено');
       break;
 
     case 'load-demo':
@@ -1212,9 +1138,23 @@ async function handleAction(el) {
       persist();
       closeModal();
       render(true);
-      showToast('Демо загружено');
       break;
   }
+}
+
+function dismissSplash() {
+  const splash = document.getElementById('app-splash');
+  if (!splash) return;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const holdMs = reduced ? 80 : 950;
+  const fadeMs = reduced ? 120 : 420;
+
+  setTimeout(() => {
+    splash.classList.add('is-leaving');
+    setTimeout(() => {
+      splash.remove();
+    }, fadeMs);
+  }, holdMs);
 }
 
 function init() {
@@ -1306,9 +1246,8 @@ function init() {
       persist();
       closeModal();
       render(true);
-      showToast(`Загружено: ${state.jobs.length}`);
-    } catch (err) {
-      showToast(err?.message || 'Ошибка JSON');
+    } catch (_) {
+      // ignore invalid JSON file silently
     }
   });
 
@@ -1318,7 +1257,8 @@ function init() {
     });
   }
 
-  render(true);
+  render(false);
+  dismissSplash();
 }
 
 init();
