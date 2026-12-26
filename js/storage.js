@@ -103,6 +103,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '+375 29 614-22-10',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m0, 7),
         note: 'М 1:500, DWG + PDF'
       },
       {
@@ -114,6 +115,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '+375 33 380-45-19',
         status: 'awaiting_payment',
         handedOver: false,
+        handedOverAt: '',
         note: 'Передать PDF и DWG'
       },
       {
@@ -125,6 +127,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '+375 29 771-10-44',
         status: 'awaiting_payment',
         handedOver: false,
+        handedOverAt: '',
         note: 'Сумму уточнить после выезда'
       },
       {
@@ -136,6 +139,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: false,
+        handedOverAt: '',
         note: ''
       },
       {
@@ -147,6 +151,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m1, 11),
         note: ''
       },
       {
@@ -158,6 +163,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m1, 21),
         note: ''
       },
       {
@@ -169,6 +175,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m2, 19),
         note: ''
       },
       {
@@ -180,6 +187,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m2, 25),
         note: ''
       },
       {
@@ -191,6 +199,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m3, 16),
         note: ''
       },
       {
@@ -202,6 +211,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m4, 16),
         note: ''
       },
       {
@@ -213,6 +223,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         phone: '',
         status: 'paid',
         handedOver: true,
+        handedOverAt: makeDateInMonth(m5, 22),
         note: ''
       }
     ]
@@ -229,6 +240,9 @@ export function normalizeJob(raw) {
   }
 
   const status = raw.status === 'paid' ? 'paid' : 'awaiting_payment';
+  const handedOver = Boolean(raw.handedOver);
+  const rawHandedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.handedOverAt || '')) ? String(raw.handedOverAt) : '';
+  const handedOverAt = handedOver ? rawHandedAt : '';
 
   return {
     id: String(raw.id || uid()),
@@ -238,7 +252,8 @@ export function normalizeJob(raw) {
     amount,
     phone: String(raw.phone || '').trim(),
     status,
-    handedOver: Boolean(raw.handedOver),
+    handedOver,
+    handedOverAt,
     note: String(raw.note || '').trim()
   };
 }
@@ -303,8 +318,9 @@ export function exportJobsCSV(state) {
     'Дата',
     'Объект',
     'Вид работ',
+    'Оплата',
     'Статус',
-    'Отдан',
+    'Дата сдачи',
     `Сумма (${cur})`,
     'Телефон',
     'Комментарий'
@@ -325,7 +341,8 @@ export function exportJobsCSV(state) {
         j.title,
         wt.name,
         st.label,
-        j.handedOver ? 'Да' : 'Нет',
+        j.handedOver ? 'Отдан' : 'Не отдан',
+        j.handedOverAt || '',
         j.amount === null ? 'Не указана' : j.amount,
         j.phone,
         j.note

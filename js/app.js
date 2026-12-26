@@ -28,7 +28,9 @@ import {
 import {
   SVG_COPY,
   SVG_GRAPHITE,
+  SVG_HANDOVER,
   SVG_MOON,
+  SVG_PAY,
   SVG_SEARCH,
   SVG_SUN,
   copyText,
@@ -300,12 +302,28 @@ function renderJobCard(job, cur) {
     ? `<div class="job-amount num ${isPaid ? 'is-paid' : 'is-unpaid'}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>`
     : `<div class="job-amount is-empty">Не указана</div>`;
 
-  const swipeLabel = job.handedOver ? '↩ Снять отметку' : '✓ Отдан';
-  const swipeClass = job.handedOver ? 'is-restore' : 'is-handover';
-
   return `
     <div class="swipe-row" data-swipe-id="${esc(job.id)}">
-      <div class="swipe-bg ${swipeClass}" aria-hidden="true">${swipeLabel}</div>
+      <div class="swipe-actions">
+        <button
+          type="button"
+          class="swipe-act-btn is-handover"
+          data-action="swipe-handover"
+          data-id="${esc(job.id)}"
+        >
+          <span class="swipe-act-icon">${SVG_HANDOVER}</span>
+          <span class="swipe-act-lbl">${job.handedOver ? 'Вернуть' : 'Отдан'}</span>
+        </button>
+        <button
+          type="button"
+          class="swipe-act-btn ${isPaid ? 'is-unpay' : 'is-pay'}"
+          data-action="swipe-payment"
+          data-id="${esc(job.id)}"
+        >
+          <span class="swipe-act-icon">${SVG_PAY}</span>
+          <span class="swipe-act-lbl">${isPaid ? 'Не опл.' : 'Оплачен'}</span>
+        </button>
+      </div>
       <article class="job-card ${job.handedOver ? 'is-handed' : ''}" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
         <span class="job-accent" style="background:${wt.colorVar}"></span>
         <div class="job-top">
@@ -526,13 +544,27 @@ function renderSummaryView(m) {
 }
 
 // =========================================================================
-// SWIPE-RIGHT TO TOGGLE DIMMED "ОТДАН" STATE IN PLACE
+// TELEGRAM-STYLE SWIPE-LEFT (REVEALS 2 BUTTONS: ОТДАН + ОПЛАЧЕН)
 // =========================================================================
+const SWIPE_TRAY_WIDTH = 176;
+
+function closeAllSwipes(exceptRow = null) {
+  document.querySelectorAll('.swipe-row.is-open').forEach((r) => {
+    if (r === exceptRow) return;
+    r.classList.remove('is-open');
+    const c = r.querySelector('.job-card');
+    if (c) c.style.transform = '';
+  });
+}
+
 function toggleHandedOver(jobId, withUndo = true) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  const prev = Boolean(job.handedOver);
-  job.handedOver = !prev;
+  const prevHanded = Boolean(job.handedOver);
+  const prevAt = job.handedOverAt || '';
+
+  job.handedOver = !prevHanded;
+  job.handedOverAt = job.handedOver ? getTodayISO() : '';
   persist();
   render();
 
@@ -543,7 +575,31 @@ function toggleHandedOver(jobId, withUndo = true) {
       ? () => {
           const target = state.jobs.find((j) => j.id === jobId);
           if (!target) return;
-          target.handedOver = prev;
+          target.handedOver = prevHanded;
+          target.handedOverAt = prevAt;
+          persist();
+          render();
+        }
+      : null
+  );
+}
+
+function togglePaymentStatus(jobId, withUndo = true) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  const prevStatus = job.status;
+  job.status = prevStatus === 'paid' ? 'awaiting_payment' : 'paid';
+  persist();
+  render();
+
+  const msg = job.status === 'paid' ? 'Отмечен как оплачен' : 'Отмечен как не оплачено';
+  showToast(
+    msg,
+    withUndo
+      ? () => {
+          const target = state.jobs.find((j) => j.id === jobId);
+          if (!target) return;
+          target.status = prevStatus;
           persist();
           render();
         }
@@ -555,12 +611,12 @@ function bindSwipeCards(root) {
   root.querySelectorAll('.swipe-row').forEach((row) => {
     const card = row.querySelector('.job-card');
     if (!card) return;
-    const jobId = row.dataset.swipeId;
 
     let startX = 0;
     let startY = 0;
     let startTime = 0;
-    let dx = 0;
+    let baseOffset = 0;
+    let currentOffset = 0;
     let locked = null;
     let active = false;
 
@@ -568,7 +624,8 @@ function bindSwipeCards(root) {
       startX = x;
       startY = y;
       startTime = performance.now();
-      dx = 0;
+      baseOffset = row.classList.contains('is-open') ? -SWIPE_TRAY_WIDTH : 0;
+      currentOffset = baseOffset;
       locked = null;
       active = true;
     };
@@ -580,8 +637,10 @@ function bindSwipeCards(root) {
 
       if (locked === null) {
         if (Math.abs(diffX) < 8 && Math.abs(diffY) < 8) return;
-        if (diffX > 0 && Math.abs(diffX) > Math.abs(diffY) * 1.15) {
+        const canSwipe = (baseOffset === 0 && diffX < 0) || (baseOffset < 0 && Math.abs(diffX) > 0);
+        if (canSwipe && Math.abs(diffX) > Math.abs(diffY) * 1.15) {
           locked = 'horizontal';
+          closeAllSwipes(row);
           row.classList.add('is-swiping');
         } else {
           locked = 'vertical';
@@ -592,8 +651,15 @@ function bindSwipeCards(root) {
 
       if (locked !== 'horizontal') return;
       if (ev && ev.cancelable) ev.preventDefault();
-      dx = Math.max(0, Math.min(140, diffX));
-      card.style.transform = `translateX(${dx}px)`;
+
+      let next = baseOffset + diffX;
+      if (next > 0) next = 0;
+      if (next < -SWIPE_TRAY_WIDTH) {
+        // Gentle rubber-band resistance beyond full tray width
+        next = -SWIPE_TRAY_WIDTH + (next + SWIPE_TRAY_WIDTH) * 0.22;
+      }
+      currentOffset = next;
+      card.style.transform = `translateX(${next}px)`;
     };
 
     const finish = () => {
@@ -606,21 +672,28 @@ function bindSwipeCards(root) {
       }
 
       const elapsed = Math.max(1, performance.now() - startTime);
-      const velocity = dx / elapsed;
-      row.classList.remove('is-swiping');
-      suppressClickUntil = performance.now() + 320;
-      card.style.transform = '';
+      const delta = currentOffset - baseOffset;
+      const velocity = delta / elapsed; // negative when flicking left
 
-      if (dx >= 80 || (dx >= 44 && velocity > 0.45)) {
-        setTimeout(() => toggleHandedOver(jobId, true), 120);
+      row.classList.remove('is-swiping');
+      card.style.transform = '';
+      suppressClickUntil = performance.now() + 320;
+
+      const shouldOpen = baseOffset === 0
+        ? (currentOffset <= -60 || (delta <= -28 && velocity < -0.35))
+        : !(currentOffset >= -SWIPE_TRAY_WIDTH + 54 || (delta >= 28 && velocity > 0.35));
+
+      if (shouldOpen) {
+        row.classList.add('is-open');
+      } else {
+        row.classList.remove('is-open');
       }
 
-      dx = 0;
       locked = null;
     };
 
     row.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || e.target.closest('.swipe-actions')) return;
       begin(e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
 
@@ -633,7 +706,7 @@ function bindSwipeCards(root) {
     row.addEventListener('touchcancel', finish, { passive: true });
 
     row.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.target.closest('.swipe-actions')) return;
       begin(e.clientX, e.clientY);
       const onMouseMove = (ev) => move(ev.clientX, ev.clientY, ev);
       const onMouseUp = () => {
@@ -793,6 +866,7 @@ function openJobForm(jobId = null, prefill = {}) {
       phone: form.querySelector('#f-phone').value.trim(),
       status: statusInput.value,
       handedOver: existing ? existing.handedOver : false,
+      handedOverAt: existing ? (existing.handedOverAt || '') : '',
       note: form.querySelector('#f-note').value.trim()
     });
 
@@ -820,6 +894,7 @@ function openJobDetails(jobId) {
   const cur = state.settings.currency;
   const wt = getWorkType(job.workTypeId);
   const st = getStatus(job.status);
+  const isPaid = job.status === 'paid';
   const hasAmount = job.amount !== null && job.amount !== undefined;
   const telHref = job.phone ? `tel:${job.phone.replace(/[^+\d]/g, '')}` : '';
 
@@ -832,7 +907,7 @@ function openJobDetails(jobId) {
         <span class="status-text ${st.css}">${esc(st.label)}</span>
       </div>
       ${hasAmount
-        ? `<div class="detail-sum num" style="color:${job.status === 'paid' ? 'var(--lime)' : 'var(--unpaid)'}">${formatNumber(job.amount)}<span class="unit">${esc(cur)}</span></div>`
+        ? `<div class="detail-sum num" style="color:${isPaid ? 'var(--lime)' : 'var(--unpaid)'}">${formatNumber(job.amount)}<span class="unit">${esc(cur)}</span></div>`
         : `<div class="detail-sum is-empty">Сумма не указана</div>`
       }
       <div style="font-size:var(--fs-lg); font-weight:600;">${esc(job.title)}</div>
@@ -841,14 +916,20 @@ function openJobDetails(jobId) {
     <div>
       <div class="detail-kv"><span class="detail-k">Дата</span><span class="detail-v num">${esc(formatFullDate(job.date))}</span></div>
       ${job.phone ? `<div class="detail-kv"><span class="detail-k">Телефон</span><a class="detail-v detail-link num" href="${esc(telHref)}">${esc(job.phone)}</a></div>` : ''}
-      <div class="detail-kv"><span class="detail-k">Сдача</span><span class="detail-v">${job.handedOver ? 'Отдан' : 'Не отдан'}</span></div>
+      <div class="detail-kv"><span class="detail-k">Статус</span><span class="detail-v">${job.handedOver ? 'Отдан' : 'Не отдан'}</span></div>
+      ${job.handedOver && job.handedOverAt ? `<div class="detail-kv"><span class="detail-k">Дата сдачи</span><span class="detail-v num">${esc(formatFullDate(job.handedOverAt))}</span></div>` : ''}
     </div>
 
     ${job.note ? `<div class="detail-note">${esc(job.note)}</div>` : ''}
 
-    <button type="button" class="btn btn-secondary" data-action="toggle-handover" data-id="${esc(job.id)}">
-      ${job.handedOver ? 'Снять отметку «Отдан»' : 'Отметить как отдан'}
-    </button>
+    <div class="btn-row">
+      <button type="button" class="btn btn-secondary" data-action="toggle-handover" data-id="${esc(job.id)}">
+        ${job.handedOver ? 'Вернуть' : 'Отдан'}
+      </button>
+      <button type="button" class="btn btn-secondary" data-action="toggle-payment" data-id="${esc(job.id)}">
+        ${isPaid ? 'Не оплачено' : 'Оплачен'}
+      </button>
+    </div>
 
     <div class="btn-row">
       <button type="button" class="btn btn-primary" data-action="edit-job" data-id="${esc(job.id)}">Изменить</button>
@@ -921,18 +1002,39 @@ async function handleAction(el) {
   if (!action) return;
 
   switch (action) {
-    case 'view-job':
+    case 'view-job': {
       if (performance.now() < suppressClickUntil) return;
+      const openRow = document.querySelector('.swipe-row.is-open');
+      if (openRow) {
+        closeAllSwipes();
+        return;
+      }
       openJobDetails(el.dataset.id);
       break;
+    }
 
     case 'edit-job':
       openJobForm(el.dataset.id);
       break;
 
+    case 'swipe-handover':
+      closeAllSwipes();
+      toggleHandedOver(el.dataset.id, true);
+      break;
+
+    case 'swipe-payment':
+      closeAllSwipes();
+      togglePaymentStatus(el.dataset.id, true);
+      break;
+
     case 'toggle-handover':
       closeModal();
       toggleHandedOver(el.dataset.id, true);
+      break;
+
+    case 'toggle-payment':
+      closeModal();
+      togglePaymentStatus(el.dataset.id, true);
       break;
 
     case 'copy-job': {

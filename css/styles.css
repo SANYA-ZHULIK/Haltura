@@ -596,7 +596,7 @@ button, input, select, textarea {
 .link-btn:hover { opacity: 1; }
 
 /* =========================================================================
-   SWIPEABLE JOB CARDS (Swipe right -> Dimmed "Отдан" in unified list)
+   TELEGRAM-STYLE SWIPE-LEFT CARDS (2 revealed actions: Отдан + Оплачен)
    ========================================================================= */
 .jobs-feed {
   display: flex;
@@ -611,33 +611,79 @@ button, input, select, textarea {
   touch-action: pan-y;
 }
 
-.swipe-bg {
+.swipe-actions {
   position: absolute;
-  inset: 0;
-  display: flex;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 176px;
+  padding: 0 8px 0 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   align-items: center;
-  padding: 0 20px;
   gap: 8px;
-  font-size: var(--fs-base);
-  font-weight: 600;
-  border-radius: 17px;
-  user-select: none;
   opacity: 0;
-  transition: opacity 0.12s ease;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
 }
 
-.swipe-bg.is-handover {
-  background: var(--lime-soft);
-  color: var(--lime);
+.swipe-row.is-swiping .swipe-actions,
+.swipe-row.is-open .swipe-actions {
+  opacity: 1;
 }
 
-.swipe-bg.is-restore {
+.swipe-row.is-open .swipe-actions {
+  pointer-events: auto;
+}
+
+.swipe-act-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.swipe-act-btn:active {
+  transform: scale(0.92);
+}
+
+.swipe-act-icon {
+  width: 58px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-act-btn.is-handover .swipe-act-icon {
   background: var(--sky-soft);
   color: var(--sky);
 }
 
-.swipe-row.is-swiping .swipe-bg {
-  opacity: 1;
+.swipe-act-btn.is-pay .swipe-act-icon {
+  background: var(--lime-soft);
+  color: var(--lime);
+}
+
+.swipe-act-btn.is-unpay .swipe-act-icon {
+  background: var(--unpaid-soft);
+  color: var(--unpaid);
+}
+
+.swipe-act-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .job-card {
@@ -650,7 +696,7 @@ button, input, select, textarea {
   overflow: hidden;
   cursor: pointer;
   will-change: transform;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease, opacity 0.22s ease;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease, opacity 0.22s ease;
 }
 
 .job-card.is-handed {
@@ -659,6 +705,10 @@ button, input, select, textarea {
 
 .swipe-row.is-swiping .job-card {
   transition: none;
+}
+
+.swipe-row.is-open .job-card {
+  transform: translateX(-176px);
 }
 
 .job-card:hover { border-color: var(--border-strong); }

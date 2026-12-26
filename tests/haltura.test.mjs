@@ -27,17 +27,22 @@ test('defines 3 work types, 2 statuses (Не оплачено / Оплачен),
   assert.deepEqual(THEMES, ['dark', 'graphite', 'light']);
 });
 
-test('supports optional null amount, phone number, and handedOver flag', () => {
+test('supports optional null amount, phone number, and handedOver with date', () => {
   const noAmount = normalizeJob({
     title: 'Вынос осей',
     amount: '',
     phone: '+375 29 111-22-33',
     status: 'awaiting_payment',
-    handedOver: true
+    handedOver: true,
+    handedOverAt: '2026-12-26'
   });
   assert.equal(noAmount.amount, null);
   assert.equal(noAmount.phone, '+375 29 111-22-33');
   assert.equal(noAmount.handedOver, true);
+  assert.equal(noAmount.handedOverAt, '2026-12-26');
+
+  const notHanded = normalizeJob({ title: 'Тест', handedOver: false, handedOverAt: '2026-12-26' });
+  assert.equal(notHanded.handedOverAt, '');
 
   const st = normalizeState({ settings: { theme: 'graphite', currency: 'BYN' }, jobs: [noAmount] });
   assert.equal(st.settings.theme, 'graphite');
@@ -71,7 +76,7 @@ test('computeMetrics dynamically builds chart buckets for month, year, and all p
   assert.equal(mAll.chart.buckets[1].label, '2026');
 });
 
-test('JSON backup round-trip and CSV export handle handedOver and unset amounts', () => {
+test('JSON backup round-trip and CSV export handle handedOverAt and unset amounts', () => {
   const demo = createDemoState('2026-12');
   const json = exportStateJSON(demo);
   const restored = parseImportedJSON(json);
@@ -79,7 +84,7 @@ test('JSON backup round-trip and CSV export handle handedOver and unset amounts'
   assert.equal(restored.isDemo, false);
 
   const csv = exportJobsCSV(demo);
-  assert.ok(csv.startsWith('\uFEFFДата;Объект;Вид работ;Статус;Отдан;'));
+  assert.ok(csv.startsWith('\uFEFFДата;Объект;Вид работ;Оплата;Статус;Дата сдачи;'));
   assert.ok(csv.includes('Не оплачено'));
   assert.ok(csv.includes('Не указана'));
 });
