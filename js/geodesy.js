@@ -1,4 +1,4 @@
-import { WORK_TYPES, getWorkType, shiftMonthKey } from './storage.js';
+import { WORK_TYPES, shiftMonthKey } from './storage.js';
 
 const MONTHS_SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 const MONTHS_GEN = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -58,30 +58,17 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
   const expenses = round2(scopedJobs.reduce((s, j) => s + (Number(j.expenses) || 0), 0));
   const netProfit = round2(received - expenses);
 
-  // Unpaid debt & active work in current scope + global totals
   const awaitingSum = round2(
     scopedJobs
       .filter((j) => j.status === 'awaiting_payment')
       .reduce((s, j) => s + getRemaining(j), 0)
   );
-  const inProgressSum = round2(
-    scopedJobs
-      .filter((j) => j.status === 'in_progress')
-      .reduce((s, j) => s + getRemaining(j), 0)
-  );
 
-  // Hourly rate over jobs that recorded hours
-  const timedJobs = scopedJobs.filter((j) => Number(j.hours) > 0);
-  const timedHours = timedJobs.reduce((s, j) => s + Number(j.hours), 0);
-  const timedNet = timedJobs.reduce((s, j) => s + Math.max(0, (Number(j.amount) || 0) - (Number(j.expenses) || 0)), 0);
-  const hourlyRate = timedHours > 0 ? Math.round(timedNet / timedHours) : 0;
-
-  // Exactly 3 work types breakdown
+  // 3 work types breakdown
   const typeStats = WORK_TYPES.map((wt) => {
     const items = scopedJobs.filter((j) => j.workTypeId === wt.id);
     const sum = round2(items.reduce((s, j) => s + (Number(j.amount) || 0), 0));
     const paid = round2(items.reduce((s, j) => s + (Number(j.paidAmount) || 0), 0));
-    const exp = round2(items.reduce((s, j) => s + (Number(j.expenses) || 0), 0));
     const avg = items.length > 0 ? round2(sum / items.length) : 0;
     const share = totalContract > 0 ? Math.round((sum / totalContract) * 100) : 0;
     return {
@@ -89,7 +76,6 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
       count: items.length,
       sum,
       paid,
-      net: round2(paid - exp),
       avg,
       share
     };
@@ -101,31 +87,28 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
     const mk = shiftMonthKey(monthKey, i);
     const items = allJobs.filter((j) => j.date.startsWith(mk));
     const mReceived = round2(items.reduce((s, j) => s + (Number(j.paidAmount) || 0), 0));
-    const mExp = round2(items.reduce((s, j) => s + (Number(j.expenses) || 0), 0));
     const [, mNum] = mk.split('-').map(Number);
     sixMonths.push({
       monthKey: mk,
       label: MONTHS_SHORT[(mNum || 1) - 1],
       received: mReceived,
-      net: round2(mReceived - mExp),
       count: items.length
     });
   }
 
-  // Client aggregation over scoped jobs (or all jobs for full client summary)
+  // Client aggregation
   const clientMap = new Map();
   for (const j of allJobs) {
-    const name = j.clientName || 'Частный заказчик';
+    const name = j.clientName || 'Частный';
     const key = name.toLowerCase();
     if (!clientMap.has(key)) {
-      clientMap.set(key, { name, count: 0, total: 0, paid: 0, debt: 0, inWork: 0 });
+      clientMap.set(key, { name, count: 0, total: 0, paid: 0, debt: 0 });
     }
     const c = clientMap.get(key);
     c.count += 1;
     c.total = round2(c.total + j.amount);
     c.paid = round2(c.paid + j.paidAmount);
     if (j.status === 'awaiting_payment') c.debt = round2(c.debt + getRemaining(j));
-    if (j.status === 'in_progress') c.inWork = round2(c.inWork + getRemaining(j));
   }
   const clients = Array.from(clientMap.values()).sort((a, b) => {
     if (b.debt !== a.debt) return b.debt - a.debt;
@@ -141,22 +124,10 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
     expenses,
     netProfit,
     awaitingSum,
-    inProgressSum,
-    hourlyRate,
     typeStats,
     sixMonths,
     clients
   };
-}
-
-export function calculateEstimate({ workTypeId, quantity, rate, travel }) {
-  const wt = getWorkType(workTypeId);
-  const qty = Math.max(0, Number(quantity) || 0);
-  const unitRate = Math.max(0, Number(rate) || 0);
-  const travelFee = Math.max(0, Number(travel) || 0);
-  const base = round2(qty * unitRate);
-  const total = round2(base + travelFee);
-  return { workType: wt, qty, unitRate, travelFee, base, total };
 }
 
 function round2(n) {

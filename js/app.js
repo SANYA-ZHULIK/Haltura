@@ -1,6 +1,7 @@
 import {
   CURRENCIES,
   STATUSES,
+  THEMES,
   WORK_TYPES,
   createDemoState,
   createEmptyState,
@@ -17,7 +18,6 @@ import {
   shiftMonthKey
 } from './storage.js';
 import {
-  calculateEstimate,
   computeMetrics,
   formatFullDate,
   formatMoney,
@@ -29,6 +29,7 @@ import {
 } from './geodesy.js';
 import {
   SVG_COPY,
+  SVG_GRAPHITE,
   SVG_MOON,
   SVG_SEARCH,
   SVG_SUN,
@@ -47,17 +48,11 @@ let selectedYear = Number(selectedMonth.slice(0, 4));
 
 // Journal filters
 let filterType = 'all';     // 'all' | 'topo' | 'asbuilt' | 'layout'
-let filterStatus = 'all';   // 'all' | 'in_progress' | 'awaiting_payment' | 'paid'
+let filterStatus = 'all';   // 'all' | 'awaiting_payment' | 'paid'
 let searchQuery = '';
 
-// Summary interactive states
+// Summary bar selection
 let activeBarIdx = 5;
-let calcState = {
-  workTypeId: 'topo',
-  quantity: 10,
-  rate: 65,
-  travel: 40
-};
 
 const workspaceEl = document.getElementById('workspace');
 const btnTheme = document.getElementById('btn-theme');
@@ -71,6 +66,12 @@ const modalBody = document.getElementById('modal-body');
 const toastHost = document.getElementById('toast-host');
 const importFileInput = document.getElementById('import-file-input');
 
+const THEME_META = {
+  dark: { label: 'Тёмная', color: '#0A0A0C', icon: SVG_MOON },
+  graphite: { label: 'Графит', color: '#1C1E23', icon: SVG_GRAPHITE },
+  light: { label: 'Светлая', color: '#F5F5F7', icon: SVG_SUN }
+};
+
 let isModalOpen = false;
 let toastTimer = null;
 
@@ -83,16 +84,17 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastHost.innerHTML = '';
-  }, 2300);
+  }, 2100);
 }
 
 function applyTheme(theme) {
-  const safe = theme === 'light' ? 'light' : 'dark';
+  const safe = THEMES.includes(theme) ? theme : 'dark';
+  const meta = THEME_META[safe];
   document.documentElement.setAttribute('data-theme', safe);
-  const meta = document.getElementById('meta-theme-color');
-  if (meta) meta.setAttribute('content', safe === 'light' ? '#F5F5F7' : '#0A0A0C');
-  btnTheme.innerHTML = safe === 'light' ? SVG_MOON : SVG_SUN;
-  btnTheme.setAttribute('title', safe === 'light' ? 'Тёмная тема' : 'Светлая тема');
+  const metaTag = document.getElementById('meta-theme-color');
+  if (metaTag) metaTag.setAttribute('content', meta.color);
+  btnTheme.innerHTML = meta.icon;
+  btnTheme.setAttribute('title', `Тема: ${meta.label}`);
 }
 
 function openModal(title, html) {
@@ -100,6 +102,7 @@ function openModal(title, html) {
   modalBody.innerHTML = html;
   modalBody.scrollTop = 0;
   isModalOpen = true;
+  document.body.classList.add('modal-open');
   document.body.style.overflow = 'hidden';
   modalBackdrop.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => modalBackdrop.classList.add('is-open'));
@@ -110,6 +113,7 @@ function closeModal() {
   isModalOpen = false;
   modalBackdrop.classList.remove('is-open');
   modalBackdrop.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('modal-open');
   document.body.style.overflow = '';
   setTimeout(() => {
     if (!isModalOpen) modalBody.innerHTML = '';
@@ -124,7 +128,7 @@ function syncControls() {
   document.querySelectorAll('.seg-pill[data-period]').forEach((b) => {
     b.classList.toggle('active', b.dataset.period === period);
   });
-  document.querySelectorAll('.view-tab[data-view]').forEach((b) => {
+  document.querySelectorAll('.dock-item[data-view]').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === activeView);
   });
 
@@ -132,7 +136,7 @@ function syncControls() {
     dateStepper.hidden = true;
   } else {
     dateStepper.hidden = false;
-    stepLabel.textContent = period === 'month' ? formatMonthCompact(selectedMonth) : `${selectedYear} год`;
+    stepLabel.textContent = period === 'month' ? formatMonthCompact(selectedMonth) : `${selectedYear}`;
   }
 }
 
@@ -155,30 +159,19 @@ function renderJobCard(job, cur) {
   const st = getStatus(job.status);
   const remain = getRemaining(job);
   const isPaid = job.status === 'paid';
-  const amountCss = isPaid ? 'is-paid' : job.status === 'awaiting_payment' ? 'is-debt' : '';
 
   const subParts = [];
   if (job.clientName) subParts.push(job.clientName);
   if (job.address) subParts.push(job.address);
 
-  let moneySub = '';
-  if (!isPaid && job.paidAmount > 0 && remain > 0) {
-    moneySub = `<div class="job-money-sub is-debt num">ост. ${formatMoney(remain, cur)}</div>`;
-  } else if (job.expenses > 0) {
-    moneySub = `<div class="job-money-sub num">чист. ${formatMoney(getNet(job), cur)}</div>`;
-  }
+  const moneySub = !isPaid && job.paidAmount > 0 && remain > 0
+    ? `<div class="job-money-sub num">ост. ${formatMoney(remain, cur)}</div>`
+    : '';
 
   const footerHtml = !isPaid ? `
     <div class="job-footer">
-      <div class="inline-stages">
-        <button type="button" class="stage-btn ${job.stages?.field ? 'done' : ''}" data-action="toggle-stage" data-id="${esc(job.id)}" data-stage="field">Поле</button>
-        <button type="button" class="stage-btn ${job.stages?.office ? 'done' : ''}" data-action="toggle-stage" data-id="${esc(job.id)}" data-stage="office">Камералка</button>
-        <button type="button" class="stage-btn ${job.stages?.delivered ? 'done' : ''}" data-action="toggle-stage" data-id="${esc(job.id)}" data-stage="delivered">Сдано</button>
-      </div>
-      <div class="inline-pay-actions">
-        <button type="button" class="mini-btn" data-action="open-payment" data-id="${esc(job.id)}">+ Оплата</button>
-        <button type="button" class="mini-btn mini-btn-lime" data-action="mark-paid" data-id="${esc(job.id)}">Оплачено ✓</button>
-      </div>
+      <button type="button" class="mini-btn" data-action="open-payment" data-id="${esc(job.id)}">+ Аванс</button>
+      <button type="button" class="mini-btn mini-btn-lime" data-action="mark-paid" data-id="${esc(job.id)}">Оплачен ✓</button>
     </div>
   ` : '';
 
@@ -201,7 +194,7 @@ function renderJobCard(job, cur) {
           ${subParts.length ? `<div class="job-sub">${esc(subParts.join(' · '))}</div>` : ''}
         </div>
         <div class="job-money">
-          <div class="job-amount num ${amountCss}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>
+          <div class="job-amount num ${isPaid ? 'is-paid' : 'is-debt'}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>
           ${moneySub}
         </div>
       </div>
@@ -218,8 +211,8 @@ function renderJobsFeedHTML(m) {
 
   const filterInfo = hasFilter ? `
     <div class="active-filter-row">
-      <span>Показано: ${jobs.length} из ${m.scopedJobs.length}</span>
-      <button type="button" class="link-btn" data-action="reset-filters">Сбросить фильтры</button>
+      <span class="num">${jobs.length} из ${m.scopedJobs.length}</span>
+      <button type="button" class="link-btn" data-action="reset-filters">Сбросить</button>
     </div>
   ` : '';
 
@@ -227,11 +220,8 @@ function renderJobsFeedHTML(m) {
     return `
       ${filterInfo}
       <div class="empty-box">
-        <div>${hasFilter ? 'Подработок по выбранным фильтрам нет.' : 'За выбранный период подработок пока нет.'}</div>
-        ${hasFilter
-          ? `<button type="button" class="btn btn-secondary btn-sm" data-action="reset-filters">Показать все</button>`
-          : `<button type="button" class="btn btn-lime btn-sm" data-action="open-add">+ Добавить подработку</button>`
-        }
+        <div>${hasFilter ? 'Ничего не найдено' : 'Подработок пока нет'}</div>
+        ${hasFilter ? `<button type="button" class="btn btn-secondary btn-sm" data-action="reset-filters">Показать все</button>` : ''}
       </div>
     `;
   }
@@ -248,14 +238,10 @@ function renderJournalView(m) {
   const cur = m.currency;
   const demoBanner = state.isDemo ? `
     <div class="demo-strip">
-      <span>Показаны демо-проекты для примера</span>
-      <button type="button" class="btn btn-primary btn-sm" data-action="clear-demo">Начать с нуля</button>
+      <span>Демо</span>
+      <button type="button" class="btn btn-primary btn-sm" data-action="clear-demo">Очистить</button>
     </div>
   ` : '';
-
-  const subParts = [`${m.scopedJobs.length} ${pluralize(m.scopedJobs.length, 'объект', 'объекта', 'объектов')}`];
-  if (m.expenses > 0) subParts.push(`чистыми ${formatMoney(m.netProfit, cur)}`);
-  if (m.hourlyRate > 0) subParts.push(`≈ ${formatMoney(m.hourlyRate, cur)}/ч`);
 
   const ratioSegments = m.typeStats
     .filter((t) => t.share > 0)
@@ -267,20 +253,14 @@ function renderJournalView(m) {
 
     <section class="summary-panel">
       <div class="kpi-grid">
-        <div class="kpi-cell kpi-main">
+        <div class="kpi-cell">
           <div class="kpi-label">Получено</div>
           <div class="kpi-big num">${formatNumber(m.received)}<span class="unit">${esc(cur)}</span></div>
-          <div class="kpi-sub num">${esc(subParts.join(' · '))}</div>
         </div>
 
-        <button type="button" class="kpi-cell is-clickable" data-action="filter-status" data-val="${filterStatus === 'awaiting_payment' ? 'all' : 'awaiting_payment'}">
-          <div class="kpi-label">Ждут оплаты</div>
+        <button type="button" class="kpi-cell is-right" data-action="filter-status" data-val="${filterStatus === 'awaiting_payment' ? 'all' : 'awaiting_payment'}">
+          <div class="kpi-label">Ждёт оплаты</div>
           <div class="kpi-val num ${m.awaitingSum > 0 ? 'is-amber' : ''}">${formatMoney(m.awaitingSum, cur)}</div>
-        </button>
-
-        <button type="button" class="kpi-cell is-clickable" data-action="filter-status" data-val="${filterStatus === 'in_progress' ? 'all' : 'in_progress'}">
-          <div class="kpi-label">В работе</div>
-          <div class="kpi-val num ${m.inProgressSum > 0 ? 'is-sky' : ''}">${formatMoney(m.inProgressSum, cur)}</div>
         </button>
       </div>
 
@@ -293,14 +273,15 @@ function renderJournalView(m) {
               class="type-pill-card ${filterType === t.id ? 'active' : ''}"
               data-action="toggle-type-filter"
               data-val="${esc(t.id)}"
-              title="Фильтр: ${esc(t.name)}"
             >
               <div class="type-pill-head">
                 <span class="type-dot" style="background:${t.colorVar}"></span>
                 <span class="type-pill-name">${esc(t.shortName)}</span>
               </div>
-              <div class="type-pill-sum num">${formatMoney(t.sum, cur)}</div>
-              <div class="type-pill-count num">${t.count} ${pluralize(t.count, 'проект', 'проекта', 'проектов')}</div>
+              <div class="type-pill-foot">
+                <span class="type-pill-sum num">${formatMoney(t.sum, cur)}</span>
+                <span class="type-pill-badge num">${t.count}</span>
+              </div>
             </button>
           `).join('')}
         </div>
@@ -314,15 +295,14 @@ function renderJournalView(m) {
           class="search-input"
           id="journal-search"
           type="search"
-          placeholder="Поиск: объект, заказчик, адрес..."
+          placeholder="Поиск"
           value="${esc(searchQuery)}"
         />
       </div>
       <div class="filter-pills">
         <button type="button" class="filter-pill ${filterStatus === 'all' ? 'active' : ''}" data-action="filter-status" data-val="all">Все</button>
-        <button type="button" class="filter-pill ${filterStatus === 'in_progress' ? 'active' : ''}" data-action="filter-status" data-val="in_progress">В работе</button>
-        <button type="button" class="filter-pill ${filterStatus === 'awaiting_payment' ? 'active' : ''}" data-action="filter-status" data-val="awaiting_payment">Долг</button>
-        <button type="button" class="filter-pill ${filterStatus === 'paid' ? 'active' : ''}" data-action="filter-status" data-val="paid">Оплачено</button>
+        <button type="button" class="filter-pill ${filterStatus === 'awaiting_payment' ? 'active' : ''}" data-action="filter-status" data-val="awaiting_payment">Ждёт оплаты</button>
+        <button type="button" class="filter-pill ${filterStatus === 'paid' ? 'active' : ''}" data-action="filter-status" data-val="paid">Оплачен</button>
       </div>
     </div>
 
@@ -339,17 +319,15 @@ function renderSummaryView(m) {
   const activeBar = m.sixMonths[clampedIdx];
   const sixTotal = m.sixMonths.reduce((s, b) => s + b.received, 0);
 
-  const est = calculateEstimate(calcState);
-
   return `
     <section class="panel">
       <div class="panel-head">
-        <h2 class="panel-title">Доход за 6 месяцев</h2>
+        <h2 class="panel-title">6 месяцев</h2>
         <span class="num" style="font-size:13px; font-weight:600; color:var(--lime);">${formatMoney(sixTotal, cur)}</span>
       </div>
       <div class="mbar-readout">
-        <span style="color:var(--text-secondary);" id="mbar-readout-lbl">${esc(formatMonthCompact(activeBar.monthKey))} · ${activeBar.count} ${pluralize(activeBar.count, 'проект', 'проекта', 'проектов')}</span>
-        <strong class="num" id="mbar-readout-val">${formatMoney(activeBar.received, cur)}</strong>
+        <span style="color:var(--text-secondary);">${esc(formatMonthCompact(activeBar.monthKey))}</span>
+        <strong class="num">${formatMoney(activeBar.received, cur)}</strong>
       </div>
       <div class="month-bars">
         ${m.sixMonths.map((b, i) => {
@@ -368,7 +346,7 @@ function renderSummaryView(m) {
 
     <section class="panel">
       <div class="panel-head">
-        <h2 class="panel-title">Сравнение по видам работ</h2>
+        <h2 class="panel-title">Виды работ</h2>
         <span class="num" style="font-size:13px; color:var(--text-secondary);">${formatMoney(m.totalContract, cur)}</span>
       </div>
       <div class="simple-list">
@@ -378,11 +356,11 @@ function renderSummaryView(m) {
               <span class="type-dot" style="background:${t.colorVar}"></span>
               <div>
                 <div class="simple-row-title">${esc(t.name)}</div>
-                <div class="simple-row-sub num">${t.count} ${pluralize(t.count, 'проект', 'проекта', 'проектов')}${t.avg > 0 ? ` · ср. чек ${formatMoney(t.avg, cur)}` : ''}</div>
+                <div class="simple-row-sub num">${t.count} ${pluralize(t.count, 'объект', 'объекта', 'объектов')}</div>
               </div>
             </div>
             <div style="text-align:right;">
-              <div class="num" style="font-size:14.5px; font-weight:600;">${formatMoney(t.sum, cur)}</div>
+              <div class="num" style="font-size:14px; font-weight:600;">${formatMoney(t.sum, cur)}</div>
               <div class="simple-row-sub num">${t.share}%</div>
             </div>
           </div>
@@ -392,82 +370,27 @@ function renderSummaryView(m) {
 
     <section class="panel">
       <div class="panel-head">
-        <h2 class="panel-title">Быстрый расчёт сметы</h2>
-        <span style="font-size:12px; color:var(--text-muted);">для клиента</span>
-      </div>
-
-      <div class="calc-grid">
-        ${WORK_TYPES.map((w) => `
-          <button
-            type="button"
-            class="type-pick-btn ${calcState.workTypeId === w.id ? 'active' : ''}"
-            data-action="calc-pick-type"
-            data-val="${esc(w.id)}"
-          >
-            <span class="type-dot" style="background:${w.colorVar}"></span>
-            <span>${esc(w.shortName)}</span>
-          </button>
-        `).join('')}
-      </div>
-
-      <div class="calc-inputs">
-        <div class="field">
-          <label class="field-label" for="calc-qty">Объём (${esc(est.workType.unit)})</label>
-          <input class="input num" id="calc-qty" type="number" min="0" step="1" value="${calcState.quantity}" />
-        </div>
-        <div class="field">
-          <label class="field-label" for="calc-rate">За ${esc(est.workType.rateUnit)} (${esc(cur)})</label>
-          <input class="input num" id="calc-rate" type="number" min="0" step="5" value="${calcState.rate}" />
-        </div>
-        <div class="field">
-          <label class="field-label" for="calc-travel">Выезд (${esc(cur)})</label>
-          <input class="input num" id="calc-travel" type="number" min="0" step="5" value="${calcState.travel}" />
-        </div>
-      </div>
-
-      <div class="calc-result-bar">
-        <div>
-          <div style="font-size:12px; color:var(--text-secondary);" id="calc-desc">
-            ${esc(est.workType.singular)} · ${est.qty} ${esc(est.workType.unit)} × ${est.unitRate}
-          </div>
-          <div style="font-size:11.5px; color:var(--text-muted);" id="calc-sub">
-            ${est.travelFee > 0 ? `плюс выезд ${formatMoney(est.travelFee, cur)}` : 'без доплаты за выезд'}
-          </div>
-        </div>
-        <div class="calc-result-sum num" id="calc-total">${formatMoney(est.total, cur)}</div>
-      </div>
-
-      <div class="btn-row">
-        <button type="button" class="btn btn-primary" data-action="calc-to-job">Создать подработку</button>
-        <button type="button" class="btn btn-secondary" data-action="calc-copy">${SVG_COPY} Клиенту</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">Заказчики (${m.clients.length})</h2>
+        <h2 class="panel-title">Заказчики</h2>
+        <span class="num" style="font-size:12.5px; color:var(--text-muted);">${m.clients.length}</span>
       </div>
       ${m.clients.length === 0 ? `
-        <div style="font-size:13px; color:var(--text-muted); text-align:center; padding:12px 0;">
-          Заказчики появятся автоматически из ваших проектов.
-        </div>
+        <div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:10px 0;">Пусто</div>
       ` : `
         <div class="simple-list">
           ${m.clients.map((c) => `
             <div class="simple-row">
               <div class="simple-row-left">
-                <span class="type-dot" style="background:${c.debt > 0 ? 'var(--amber)' : c.inWork > 0 ? 'var(--sky)' : 'var(--lime)'}"></span>
+                <span class="type-dot" style="background:${c.debt > 0 ? 'var(--amber)' : 'var(--lime)'}"></span>
                 <div>
                   <div class="simple-row-title">${esc(c.name)}</div>
                   <div class="simple-row-sub num">
-                    ${c.count} ${pluralize(c.count, 'проект', 'проекта', 'проектов')}
-                    ${c.debt > 0 ? ` · долг ${formatMoney(c.debt, cur)}` : c.inWork > 0 ? ` · в работе ${formatMoney(c.inWork, cur)}` : ''}
+                    ${c.count} ${pluralize(c.count, 'объект', 'объекта', 'объектов')}${c.debt > 0 ? ` · долг ${formatMoney(c.debt, cur)}` : ''}
                   </div>
                 </div>
               </div>
               <div class="simple-row-right">
-                <span class="num" style="font-size:14px; font-weight:600;">${formatMoney(c.total, cur)}</span>
-                <button type="button" class="mini-btn" data-action="add-for-client" data-name="${esc(c.name)}">+ Проект</button>
+                <span class="num" style="font-size:13.5px; font-weight:600;">${formatMoney(c.total, cur)}</span>
+                <button type="button" class="mini-btn" data-action="add-for-client" data-name="${esc(c.name)}">+</button>
               </div>
             </div>
           `).join('')}
@@ -499,32 +422,11 @@ function render(animate = false) {
     });
   } else {
     workspaceEl.innerHTML = renderSummaryView(m);
-    bindInlineCalculator();
   }
 }
 
-function bindInlineCalculator() {
-  const cur = state.settings.currency;
-  const sync = () => {
-    calcState.quantity = Number(document.getElementById('calc-qty')?.value) || 0;
-    calcState.rate = Number(document.getElementById('calc-rate')?.value) || 0;
-    calcState.travel = Number(document.getElementById('calc-travel')?.value) || 0;
-    const est = calculateEstimate(calcState);
-    const desc = document.getElementById('calc-desc');
-    const sub = document.getElementById('calc-sub');
-    const total = document.getElementById('calc-total');
-    if (desc) desc.textContent = `${est.workType.singular} · ${est.qty} ${est.workType.unit} × ${est.unitRate}`;
-    if (sub) sub.textContent = est.travelFee > 0 ? `плюс выезд ${formatMoney(est.travelFee, cur)}` : 'без доплаты за выезд';
-    if (total) total.textContent = formatMoney(est.total, cur);
-  };
-
-  ['calc-qty', 'calc-rate', 'calc-travel'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('input', sync);
-  });
-}
-
 // =========================================================================
-// MODALS: ADD / EDIT JOB, DETAILS, PAYMENT, SETTINGS
+// MODALS
 // =========================================================================
 function openJobForm(jobId = null, prefill = {}) {
   const job = jobId ? state.jobs.find((j) => j.id === jobId) : null;
@@ -538,18 +440,17 @@ function openJobForm(jobId = null, prefill = {}) {
     amount: prefill.amount ?? '',
     paidAmount: prefill.paidAmount ?? '',
     expenses: prefill.expenses ?? '',
-    hours: prefill.hours ?? '',
-    status: prefill.status || 'in_progress',
+    status: prefill.status || 'awaiting_payment',
     note: prefill.note || ''
   };
 
-  const hasExtras = Boolean(data.paidAmount || data.expenses || data.address || data.hours || data.note);
+  const hasExtras = Boolean(data.paidAmount || data.expenses || data.address || data.note);
   const clients = Array.from(new Set(state.jobs.map((j) => j.clientName).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ru'));
 
-  openModal(job ? 'Редактировать подработку' : 'Новая подработка', `
+  openModal(job ? 'Изменить' : 'Новая подработка', `
     <form id="job-form" data-edit-id="${esc(job?.id || '')}" style="display:flex; flex-direction:column; gap:13px;">
       <div class="field">
-        <span class="field-label">Вид геодезических работ</span>
+        <span class="field-label">Вид работ</span>
         <input type="hidden" id="f-type" value="${esc(data.workTypeId)}" />
         <div class="type-picker-3">
           ${WORK_TYPES.map((w) => `
@@ -570,12 +471,12 @@ function openJobForm(jobId = null, prefill = {}) {
       </div>
 
       <div class="field">
-        <label class="field-label" for="f-title">Название объекта</label>
-        <input class="input" id="f-title" type="text" placeholder="Например: Участок 15 сот. в Боровлянах" value="${esc(data.title)}" required />
+        <label class="field-label" for="f-title">Объект</label>
+        <input class="input" id="f-title" type="text" placeholder="Название объекта" value="${esc(data.title)}" required />
       </div>
 
       <div class="field">
-        <span class="field-label">Статус оплаты</span>
+        <span class="field-label">Статус</span>
         <input type="hidden" id="f-status" value="${esc(data.status)}" />
         <div class="status-seg">
           ${STATUSES.map((s) => `
@@ -587,7 +488,7 @@ function openJobForm(jobId = null, prefill = {}) {
       <div class="field-row-2">
         <div class="field">
           <label class="field-label" for="f-client">Заказчик</label>
-          <input class="input" id="f-client" type="text" list="dl-clients" placeholder="Имя / компания" value="${esc(data.clientName)}" />
+          <input class="input" id="f-client" type="text" list="dl-clients" placeholder="Имя" value="${esc(data.clientName)}" />
           <datalist id="dl-clients">
             ${clients.map((c) => `<option value="${esc(c)}"></option>`).join('')}
           </datalist>
@@ -599,39 +500,30 @@ function openJobForm(jobId = null, prefill = {}) {
       </div>
 
       <details class="extra-details" ${hasExtras ? 'open' : ''}>
-        <summary>
-          <span>Детали: аванс, расходы, адрес, часы, заметка</span>
-          <span style="font-size:11px; color:var(--text-muted);">опционально</span>
-        </summary>
+        <summary>Дополнительно</summary>
         <div class="extra-body">
           <div class="field-row-2">
             <div class="field">
-              <label class="field-label" for="f-paid">Аванс / получено (${esc(cur)})</label>
+              <label class="field-label" for="f-paid">Аванс (${esc(cur)})</label>
               <input class="input num" id="f-paid" type="text" inputmode="decimal" placeholder="0" value="${data.paidAmount ? esc(String(data.paidAmount).replace('.', ',')) : ''}" />
             </div>
             <div class="field">
-              <label class="field-label" for="f-expenses">Расходы на выезд (${esc(cur)})</label>
-              <input class="input num" id="f-expenses" type="text" inputmode="decimal" placeholder="Топливо, арматура" value="${data.expenses ? esc(String(data.expenses).replace('.', ',')) : ''}" />
-            </div>
-          </div>
-          <div class="field-row-2">
-            <div class="field">
-              <label class="field-label" for="f-address">Адрес / локация</label>
-              <input class="input" id="f-address" type="text" placeholder="Населённый пункт, ЖК..." value="${esc(data.address)}" />
-            </div>
-            <div class="field">
-              <label class="field-label" for="f-hours">Затрачено часов</label>
-              <input class="input num" id="f-hours" type="number" step="0.5" min="0" placeholder="Например: 5" value="${data.hours ? esc(data.hours) : ''}" />
+              <label class="field-label" for="f-expenses">Расходы (${esc(cur)})</label>
+              <input class="input num" id="f-expenses" type="text" inputmode="decimal" placeholder="0" value="${data.expenses ? esc(String(data.expenses).replace('.', ',')) : ''}" />
             </div>
           </div>
           <div class="field">
+            <label class="field-label" for="f-address">Адрес</label>
+            <input class="input" id="f-address" type="text" placeholder="Локация" value="${esc(data.address)}" />
+          </div>
+          <div class="field">
             <label class="field-label" for="f-note">Заметка</label>
-            <textarea class="textarea" id="f-note" placeholder="Масштаб 1:500, DWG + PDF, договорённости...">${esc(data.note)}</textarea>
+            <textarea class="textarea" id="f-note" placeholder="Комментарий">${esc(data.note)}</textarea>
           </div>
         </div>
       </details>
 
-      <button type="submit" class="btn btn-lime">${job ? 'Сохранить' : 'Добавить подработку'}</button>
+      <button type="submit" class="btn btn-primary">${job ? 'Сохранить' : 'Добавить'}</button>
     </form>
   `);
 
@@ -660,8 +552,8 @@ function openJobForm(jobId = null, prefill = {}) {
     const amount = parseAmount(form.querySelector('#f-amount').value);
     const title = form.querySelector('#f-title').value.trim();
 
-    if (!title) return showToast('Укажите название объекта');
-    if (amount <= 0) return showToast('Укажите сумму больше 0');
+    if (!title) return showToast('Укажите объект');
+    if (amount <= 0) return showToast('Укажите сумму');
 
     const status = statusInput.value;
     let paidAmount = parseAmount(form.querySelector('#f-paid').value);
@@ -677,26 +569,20 @@ function openJobForm(jobId = null, prefill = {}) {
       amount,
       paidAmount,
       expenses: parseAmount(form.querySelector('#f-expenses').value),
-      hours: Math.max(0, Number(form.querySelector('#f-hours').value) || 0),
       status,
-      stages: existing?.stages || {
-        field: status === 'paid' || status === 'awaiting_payment',
-        office: status === 'paid' || status === 'awaiting_payment',
-        delivered: status === 'paid' || status === 'awaiting_payment'
-      },
       note: form.querySelector('#f-note').value.trim()
     });
 
     if (existing) {
       const idx = state.jobs.findIndex((j) => j.id === existing.id);
       state.jobs[idx] = normalized;
-      showToast('Подработка обновлена');
+      showToast('Сохранено');
     } else {
       state.jobs.unshift(normalized);
       state.isDemo = false;
       if (period === 'month') selectedMonth = normalized.date.slice(0, 7);
       if (period === 'year') selectedYear = Number(normalized.date.slice(0, 4));
-      showToast('Подработка добавлена');
+      showToast('Добавлено');
     }
 
     persist();
@@ -712,9 +598,8 @@ function openJobDetails(jobId) {
   const wt = getWorkType(job.workTypeId);
   const st = getStatus(job.status);
   const remain = getRemaining(job);
-  const hourly = job.hours > 0 ? Math.round(Math.max(0, job.amount - job.expenses) / job.hours) : 0;
 
-  openModal('Карточка подработки', `
+  openModal('Подработка', `
     <div class="detail-top">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
         <span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-secondary);">
@@ -723,19 +608,10 @@ function openJobDetails(jobId) {
         </span>
         <span class="badge ${st.css}">${esc(st.label)}</span>
       </div>
-      <div class="detail-sum num" style="color:${job.status === 'paid' ? 'var(--lime)' : job.status === 'awaiting_payment' ? 'var(--amber)' : 'var(--text-primary)'}">
+      <div class="detail-sum num" style="color:${job.status === 'paid' ? 'var(--lime)' : 'var(--amber)'}">
         ${formatNumber(job.amount)}<span class="unit">${esc(cur)}</span>
       </div>
       <div style="font-size:14.5px; font-weight:600;">${esc(job.title)}</div>
-    </div>
-
-    <div>
-      <div class="field-label" style="margin-bottom:6px;">Этапы объекта</div>
-      <div class="inline-stages">
-        <button type="button" class="stage-btn ${job.stages?.field ? 'done' : ''}" data-action="toggle-stage-modal" data-id="${esc(job.id)}" data-stage="field">Полевые</button>
-        <button type="button" class="stage-btn ${job.stages?.office ? 'done' : ''}" data-action="toggle-stage-modal" data-id="${esc(job.id)}" data-stage="office">Камералка</button>
-        <button type="button" class="stage-btn ${job.stages?.delivered ? 'done' : ''}" data-action="toggle-stage-modal" data-id="${esc(job.id)}" data-stage="delivered">Сдано</button>
-      </div>
     </div>
 
     <div>
@@ -746,15 +622,14 @@ function openJobDetails(jobId) {
       ${remain > 0 ? `<div class="detail-kv"><span class="detail-k">Остаток</span><span class="detail-v num" style="color:var(--amber);">${formatMoney(remain, cur)}</span></div>` : ''}
       ${job.expenses > 0 ? `<div class="detail-kv"><span class="detail-k">Расходы</span><span class="detail-v num" style="color:var(--coral);">−${formatMoney(job.expenses, cur)}</span></div>` : ''}
       ${job.expenses > 0 ? `<div class="detail-kv"><span class="detail-k">Чистыми</span><span class="detail-v num">${formatMoney(getNet(job), cur)}</span></div>` : ''}
-      ${job.hours > 0 ? `<div class="detail-kv"><span class="detail-k">Время и ставка</span><span class="detail-v num">${formatNumber(job.hours)} ч · ≈ ${formatMoney(hourly, cur)}/ч</span></div>` : ''}
     </div>
 
     ${job.note ? `<div class="detail-note">${esc(job.note)}</div>` : ''}
 
     ${job.status !== 'paid' ? `
       <div class="btn-row">
-        <button type="button" class="btn btn-secondary" data-action="open-payment" data-id="${esc(job.id)}">+ Записать оплату</button>
-        <button type="button" class="btn btn-lime" data-action="mark-paid-modal" data-id="${esc(job.id)}">Оплачено всё</button>
+        <button type="button" class="btn btn-secondary" data-action="open-payment" data-id="${esc(job.id)}">+ Аванс</button>
+        <button type="button" class="btn btn-lime" data-action="mark-paid-modal" data-id="${esc(job.id)}">Оплачен</button>
       </div>
     ` : ''}
 
@@ -776,35 +651,34 @@ function openPaymentModal(jobId) {
   const cur = state.settings.currency;
   const remain = getRemaining(job);
 
-  openModal('Записать оплату', `
+  openModal('Оплата', `
     <form id="pay-form" style="display:flex; flex-direction:column; gap:13px;">
       <div class="detail-note" style="display:flex; justify-content:space-between; align-items:center;">
-        <span style="color:var(--text-secondary);">Осталось по объекту</span>
-        <strong class="num" style="font-size:16px; color:var(--amber);">${formatMoney(remain, cur)}</strong>
+        <span style="color:var(--text-secondary);">Остаток</span>
+        <strong class="num" style="font-size:15.5px; color:var(--amber);">${formatMoney(remain, cur)}</strong>
       </div>
       <div class="field">
-        <label class="field-label" for="p-delta">Поступившая сумма</label>
+        <label class="field-label" for="p-delta">Сумма</label>
         <div class="amount-box">
           <input class="input input-big num" id="p-delta" type="text" inputmode="decimal" value="${esc(String(remain).replace('.', ','))}" required />
           <span class="amount-unit">${esc(cur)}</span>
         </div>
       </div>
-      <button type="submit" class="btn btn-lime">Записать</button>
+      <button type="submit" class="btn btn-primary">Записать</button>
     </form>
   `);
 
   modalBody.querySelector('#pay-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const delta = parseAmount(modalBody.querySelector('#p-delta').value);
-    if (delta <= 0) return showToast('Введите сумму больше 0');
+    if (delta <= 0) return showToast('Введите сумму');
     job.paidAmount = Math.round((job.paidAmount + delta) * 100) / 100;
     if (job.paidAmount >= job.amount) {
       job.paidAmount = job.amount;
       job.status = 'paid';
-      job.stages = { field: true, office: true, delivered: true };
-      showToast('Оплачено полностью');
+      showToast('Оплачен');
     } else {
-      showToast(`Записано +${formatMoney(delta, cur)}`);
+      showToast(`+${formatMoney(delta, cur)}`);
     }
     persist();
     closeModal();
@@ -813,8 +687,19 @@ function openPaymentModal(jobId) {
 }
 
 function openSettingsModal() {
+  const theme = state.settings.theme;
   const cur = state.settings.currency;
-  openModal('Настройки и данные', `
+
+  openModal('Настройки', `
+    <div class="field">
+      <span class="field-label">Тема</span>
+      <div class="status-seg status-seg-3">
+        ${THEMES.map((t) => `
+          <button type="button" class="status-seg-btn ${theme === t ? 'active' : ''}" data-action="set-theme" data-val="${esc(t)}">${esc(THEME_META[t].label)}</button>
+        `).join('')}
+      </div>
+    </div>
+
     <div class="field">
       <span class="field-label">Валюта</span>
       <div class="filter-pills">
@@ -824,21 +709,18 @@ function openSettingsModal() {
       </div>
     </div>
 
-    <div class="field">
-      <span class="field-label">Локальные данные (без БД, хранятся в браузере)</span>
+    <div class="field" style="padding-top:8px; border-top:1px solid var(--divider);">
+      <span class="field-label">Резервная копия</span>
       <div class="btn-row">
         <button type="button" class="btn btn-secondary" data-action="export-json">Экспорт JSON</button>
         <button type="button" class="btn btn-secondary" data-action="import-json">Импорт JSON</button>
       </div>
-      <button type="button" class="btn btn-secondary" data-action="export-csv" style="margin-top:4px;">Выгрузить CSV (Excel)</button>
+      <button type="button" class="btn btn-secondary" data-action="export-csv" style="margin-top:4px;">CSV (Excel)</button>
     </div>
 
-    <div class="field" style="padding-top:10px; border-top:1px solid var(--divider);">
-      <span class="field-label">Управление</span>
-      <div class="btn-row">
-        <button type="button" class="btn btn-secondary" data-action="load-demo">Демо-данные</button>
-        <button type="button" class="btn btn-danger" data-action="clear-demo">Очистить всё</button>
-      </div>
+    <div class="btn-row" style="padding-top:8px; border-top:1px solid var(--divider);">
+      <button type="button" class="btn btn-secondary" data-action="load-demo">Демо</button>
+      <button type="button" class="btn btn-danger" data-action="clear-demo">Очистить</button>
     </div>
   `);
 }
@@ -863,10 +745,6 @@ async function handleAction(el) {
   if (!action) return;
 
   switch (action) {
-    case 'open-add':
-      openJobForm(null);
-      break;
-
     case 'add-for-client':
       openJobForm(null, { clientName: el.dataset.name });
       break;
@@ -889,27 +767,10 @@ async function handleAction(el) {
       if (!job) return;
       job.paidAmount = job.amount;
       job.status = 'paid';
-      job.stages = { field: true, office: true, delivered: true };
       persist();
       if (action === 'mark-paid-modal') openJobDetails(job.id);
       render();
-      showToast('Отмечено как оплачено');
-      break;
-    }
-
-    case 'toggle-stage':
-    case 'toggle-stage-modal': {
-      const job = state.jobs.find((j) => j.id === el.dataset.id);
-      const st = el.dataset.stage;
-      if (!job || !st) return;
-      job.stages = job.stages || { field: false, office: false, delivered: false };
-      job.stages[st] = !job.stages[st];
-      if (job.stages.delivered && job.status === 'in_progress' && job.paidAmount < job.amount) {
-        job.status = 'awaiting_payment';
-      }
-      persist();
-      if (action === 'toggle-stage-modal') openJobDetails(job.id);
-      render();
+      showToast('Оплачен');
       break;
     }
 
@@ -920,17 +781,15 @@ async function handleAction(el) {
       const wt = getWorkType(job.workTypeId);
       const remain = getRemaining(job);
       const text = [
-        `📐 ${wt.singular} — ${job.title}`,
+        `${wt.singular} — ${job.title}`,
         job.address ? `Адрес: ${job.address}` : null,
         job.clientName ? `Заказчик: ${job.clientName}` : null,
         `Дата: ${formatFullDate(job.date)}`,
         `Сумма: ${formatMoney(job.amount, cur)}`,
-        job.paidAmount > 0 ? `Оплачено: ${formatMoney(job.paidAmount, cur)}` : null,
-        remain > 0 ? `Остаток: ${formatMoney(remain, cur)}` : 'Оплачено полностью',
-        job.note ? `Заметка: ${job.note}` : null
+        remain > 0 ? `Остаток: ${formatMoney(remain, cur)}` : 'Оплачен'
       ].filter(Boolean).join('\n');
       const ok = await copyText(text);
-      showToast(ok ? 'Сводка скопирована' : 'Не удалось скопировать');
+      showToast(ok ? 'Скопировано' : 'Ошибка');
       break;
     }
 
@@ -945,8 +804,7 @@ async function handleAction(el) {
         date: getTodayISO(),
         amount: job.amount,
         expenses: job.expenses,
-        hours: job.hours,
-        status: 'in_progress',
+        status: 'awaiting_payment',
         note: job.note
       });
       break;
@@ -959,7 +817,7 @@ async function handleAction(el) {
       persist();
       closeModal();
       render();
-      showToast('Подработка удалена');
+      showToast('Удалено');
       break;
     }
 
@@ -985,57 +843,24 @@ async function handleAction(el) {
       render();
       break;
 
-    case 'calc-pick-type': {
-      const wt = getWorkType(el.dataset.val);
-      calcState = {
-        workTypeId: wt.id,
-        quantity: wt.defaultQty,
-        rate: wt.defaultRate,
-        travel: calcState.travel
-      };
-      render();
+    case 'set-theme':
+      state.settings.theme = THEMES.includes(el.dataset.val) ? el.dataset.val : 'dark';
+      applyTheme(state.settings.theme);
+      persist();
+      openSettingsModal();
       break;
-    }
-
-    case 'calc-copy': {
-      const cur = state.settings.currency;
-      const est = calculateEstimate(calcState);
-      const text = [
-        `📐 Смета: ${est.workType.singular}`,
-        `Объём: ${est.qty} ${est.workType.unit} × ${formatMoney(est.unitRate, cur)} = ${formatMoney(est.base, cur)}`,
-        est.travelFee > 0 ? `Выезд / дорога: ${formatMoney(est.travelFee, cur)}` : null,
-        `Итого: ${formatMoney(est.total, cur)}`
-      ].filter(Boolean).join('\n');
-      const ok = await copyText(text);
-      showToast(ok ? 'Смета скопирована для клиента' : 'Не удалось скопировать');
-      break;
-    }
-
-    case 'calc-to-job': {
-      const cur = state.settings.currency;
-      const est = calculateEstimate(calcState);
-      openJobForm(null, {
-        workTypeId: est.workType.id,
-        title: `${est.workType.singular} (${est.qty} ${est.workType.unit})`,
-        amount: est.total,
-        expenses: est.travelFee,
-        status: 'in_progress',
-        note: `Расчёт: ${est.qty} ${est.workType.unit} × ${formatMoney(est.unitRate, cur)}${est.travelFee > 0 ? ` + выезд ${formatMoney(est.travelFee, cur)}` : ''}`
-      });
-      break;
-    }
 
     case 'set-currency':
       state.settings.currency = el.dataset.val || 'BYN';
       persist();
       openSettingsModal();
       render();
-      showToast(`Валюта: ${state.settings.currency}`);
+      showToast(state.settings.currency);
       break;
 
     case 'export-json':
-      downloadFile(exportStateJSON(state), `haltura-backup-${getTodayISO()}.json`, 'application/json');
-      showToast('JSON-бэкап сохранён');
+      downloadFile(exportStateJSON(state), `haltura-${getTodayISO()}.json`, 'application/json');
+      showToast('JSON сохранён');
       break;
 
     case 'import-json':
@@ -1045,7 +870,7 @@ async function handleAction(el) {
 
     case 'export-csv':
       downloadFile(exportJobsCSV(state), `haltura-${getTodayISO()}.csv`, 'text/csv;charset=utf-8');
-      showToast('CSV-таблица выгружена');
+      showToast('CSV сохранён');
       break;
 
     case 'clear-demo':
@@ -1053,7 +878,7 @@ async function handleAction(el) {
       persist();
       closeModal();
       render(true);
-      showToast('Список очищен');
+      showToast('Очищено');
       break;
 
     case 'load-demo':
@@ -1062,7 +887,7 @@ async function handleAction(el) {
       persist();
       closeModal();
       render(true);
-      showToast('Загружены демо-проекты');
+      showToast('Демо загружено');
       break;
   }
 }
@@ -1071,9 +896,12 @@ function init() {
   applyTheme(state.settings.theme);
 
   btnTheme.addEventListener('click', () => {
-    state.settings.theme = state.settings.theme === 'light' ? 'dark' : 'light';
-    applyTheme(state.settings.theme);
+    const idx = THEMES.indexOf(state.settings.theme);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    state.settings.theme = next;
+    applyTheme(next);
     persist();
+    showToast(`Тема: ${THEME_META[next].label}`);
   });
 
   btnSettings.addEventListener('click', openSettingsModal);
@@ -1086,10 +914,11 @@ function init() {
     });
   });
 
-  document.querySelectorAll('.view-tab[data-view]').forEach((b) => {
+  document.querySelectorAll('.dock-item[data-view]').forEach((b) => {
     b.addEventListener('click', () => {
       if (activeView === b.dataset.view) return;
       activeView = b.dataset.view;
+      window.scrollTo({ top: 0, behavior: 'instant' });
       render(true);
     });
   });
@@ -1147,9 +976,9 @@ function init() {
       persist();
       closeModal();
       render(true);
-      showToast(`Импортировано проектов: ${state.jobs.length}`);
+      showToast(`Загружено: ${state.jobs.length}`);
     } catch (err) {
-      showToast(err?.message || 'Ошибка чтения JSON');
+      showToast(err?.message || 'Ошибка JSON');
     }
   });
 
