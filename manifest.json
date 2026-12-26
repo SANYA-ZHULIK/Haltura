@@ -1,0 +1,26 @@
+{
+  "name": "Haltura — Учёт подработок по геодезии",
+  "short_name": "Haltura",
+  "description": "Лаконичный офлайн-трекер подработок по геодезии: топографические, исполнительные и разбивочные работы",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A0A0C",
+  "theme_color": "#0A0A0C",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
