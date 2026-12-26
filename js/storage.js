@@ -1,6 +1,7 @@
 import { uid } from './utils.js';
 
-export const STORAGE_KEY = 'haltura_geo_v1';
+export const STORAGE_KEY = 'levak_geo_v1';
+const LEGACY_STORAGE_KEY = 'haltura_geo_v1';
 export const CURRENCIES = ['BYN', 'RUB', 'USD', 'EUR', 'KZT', 'UAH'];
 export const THEMES = ['dark', 'graphite', 'light'];
 
@@ -66,7 +67,7 @@ function makeDateInMonth(monthKey, day) {
 
 export function createEmptyState(settings = {}) {
   return {
-    version: 2,
+    version: 3,
     isDemo: false,
     settings: {
       theme: 'dark',
@@ -86,7 +87,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
   const m5 = shiftMonthKey(m0, -5);
 
   return {
-    version: 2,
+    version: 3,
     isDemo: true,
     settings: {
       theme: 'dark',
@@ -97,12 +98,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Участок 15 сот.',
         workTypeId: 'topo',
-        clientName: 'АрхБюро Линия',
-        address: 'Боровляны',
         date: makeDateInMonth(m0, 5),
         amount: 650,
-        paidAmount: 650,
-        expenses: 45,
+        phone: '+375 29 614-22-10',
         status: 'paid',
         note: 'М 1:500, DWG + PDF'
       },
@@ -110,38 +108,29 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Плита перекрытия, дом 3',
         workTypeId: 'asbuilt',
-        clientName: 'ООО БелСтройМонтаж',
-        address: 'ЖК Северный Берег',
         date: makeDateInMonth(m0, 12),
         amount: 780,
-        paidAmount: 300,
-        expenses: 40,
+        phone: '+375 33 380-45-19',
         status: 'awaiting_payment',
-        note: 'Аванс 300'
+        note: 'Передать PDF и DWG'
       },
       {
         id: uid(),
         title: 'Вынос 10 осей фундамента',
         workTypeId: 'layout',
-        clientName: 'Дмитрий',
-        address: 'Колодищи-2',
         date: makeDateInMonth(m0, 18),
-        amount: 420,
-        paidAmount: 0,
-        expenses: 30,
+        amount: null,
+        phone: '+375 29 771-10-44',
         status: 'awaiting_payment',
-        note: ''
+        note: 'Сумму уточнить после выезда'
       },
       {
         id: uid(),
         title: 'Вынос 6 точек границ',
         workTypeId: 'layout',
-        clientName: 'ИП Ковалёв',
-        address: 'Тарасово',
         date: makeDateInMonth(m0, 22),
         amount: 260,
-        paidAmount: 260,
-        expenses: 25,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -149,12 +138,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Сети НВК',
         workTypeId: 'asbuilt',
-        clientName: 'ООО БелСтройМонтаж',
-        address: 'ул. Притыцкого',
         date: makeDateInMonth(m1, 9),
         amount: 840,
-        paidAmount: 840,
-        expenses: 55,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -162,12 +148,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Участок 12 сот. под газ',
         workTypeId: 'topo',
-        clientName: 'Дмитрий',
-        address: 'Ратомка',
         date: makeDateInMonth(m1, 19),
         amount: 540,
-        paidAmount: 540,
-        expenses: 35,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -175,12 +158,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Участок 25 сот.',
         workTypeId: 'topo',
-        clientName: 'АрхБюро Линия',
-        address: 'Заславль',
         date: makeDateInMonth(m2, 16),
         amount: 920,
-        paidAmount: 920,
-        expenses: 70,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -188,12 +168,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Колонны ангара (16 точек)',
         workTypeId: 'layout',
-        clientName: 'ИП Ковалёв',
-        address: 'Фаниполь',
         date: makeDateInMonth(m2, 24),
         amount: 580,
-        paidAmount: 580,
-        expenses: 50,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -201,12 +178,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Свайное поле',
         workTypeId: 'asbuilt',
-        clientName: 'ООО БелСтройМонтаж',
-        address: 'ул. Маяковского',
         date: makeDateInMonth(m3, 14),
         amount: 890,
-        paidAmount: 890,
-        expenses: 45,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -214,12 +188,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Котлован + дно',
         workTypeId: 'layout',
-        clientName: 'Дмитрий',
-        address: 'Ждановичи',
         date: makeDateInMonth(m4, 15),
         amount: 460,
-        paidAmount: 460,
-        expenses: 30,
+        phone: '',
         status: 'paid',
         note: ''
       },
@@ -227,12 +198,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         id: uid(),
         title: 'Участок 18 сот.',
         workTypeId: 'topo',
-        clientName: 'ИП Ковалёв',
-        address: 'Дроздово',
         date: makeDateInMonth(m5, 19),
         amount: 720,
-        paidAmount: 720,
-        expenses: 50,
+        phone: '',
         status: 'paid',
         note: ''
       }
@@ -241,26 +209,23 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
 }
 
 export function normalizeJob(raw) {
-  const amount = Math.round(Math.max(0, Number(raw.amount) || 0) * 100) / 100;
-  let status = raw.status === 'paid' ? 'paid' : 'awaiting_payment';
-  let paidAmount = Math.round(Math.max(0, Number(raw.paidAmount) || 0) * 100) / 100;
-
-  if (status === 'paid' && paidAmount < amount) paidAmount = amount;
-  if (amount > 0 && paidAmount >= amount) {
-    paidAmount = amount;
-    status = 'paid';
+  let amount = null;
+  if (raw.amount !== null && raw.amount !== undefined && raw.amount !== '') {
+    const n = Number(raw.amount);
+    if (Number.isFinite(n) && n > 0) {
+      amount = Math.round(n * 100) / 100;
+    }
   }
+
+  const status = raw.status === 'paid' ? 'paid' : 'awaiting_payment';
 
   return {
     id: String(raw.id || uid()),
     title: String(raw.title || 'Без названия').trim(),
     workTypeId: WORK_TYPES.some((w) => w.id === raw.workTypeId) ? raw.workTypeId : 'topo',
-    clientName: String(raw.clientName || '').trim(),
-    address: String(raw.address || '').trim(),
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '')) ? String(raw.date) : getTodayISO(),
     amount,
-    paidAmount,
-    expenses: Math.round(Math.max(0, Number(raw.expenses) || 0) * 100) / 100,
+    phone: String(raw.phone || '').trim(),
     status,
     note: String(raw.note || '').trim()
   };
@@ -272,7 +237,7 @@ export function normalizeState(raw) {
   const currency = CURRENCIES.includes(raw.settings?.currency) ? raw.settings.currency : 'BYN';
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.map(normalizeJob) : [];
   return {
-    version: 2,
+    version: 3,
     isDemo: Boolean(raw.isDemo),
     settings: { theme, currency },
     jobs
@@ -281,7 +246,7 @@ export function normalizeState(raw) {
 
 export function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return createDemoState();
     return normalizeState(JSON.parse(raw));
   } catch (_) {
@@ -293,14 +258,14 @@ export function saveState(state) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {
-    // ignore storage errors
+    // ignore storage limits
   }
 }
 
 export function exportStateJSON(state) {
   return JSON.stringify(
     {
-      app: 'haltura-geodesy',
+      app: 'levak-geodesy',
       exportedAt: new Date().toISOString(),
       ...state
     },
@@ -326,14 +291,10 @@ export function exportJobsCSV(state) {
     'Дата',
     'Объект',
     'Вид работ',
-    'Заказчик',
-    'Адрес',
     'Статус',
     `Сумма (${cur})`,
-    `Оплачено (${cur})`,
-    `Остаток (${cur})`,
-    `Расходы (${cur})`,
-    'Заметка'
+    'Телефон',
+    'Комментарий'
   ];
 
   const escapeCell = (val) => {
@@ -346,10 +307,14 @@ export function exportJobsCSV(state) {
     .map((j) => {
       const wt = getWorkType(j.workTypeId);
       const st = getStatus(j.status);
-      const remain = Math.max(0, Math.round((j.amount - j.paidAmount) * 100) / 100);
       return [
-        j.date, j.title, wt.name, j.clientName, j.address, st.label,
-        j.amount, j.paidAmount, remain, j.expenses, j.note
+        j.date,
+        j.title,
+        wt.name,
+        st.label,
+        j.amount === null ? 'Не указана' : j.amount,
+        j.phone,
+        j.note
       ].map(escapeCell).join(sep);
     });
 

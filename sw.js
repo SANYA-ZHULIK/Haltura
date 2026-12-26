@@ -1,13 +1,14 @@
-const CACHE_NAME = 'haltura-geo-v3';
+const CACHE_NAME = 'levak-geo-v4';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=3',
-  './css/styles.css?v=3',
-  './js/app.js?v=3',
+  './manifest.json?v=4',
+  './css/styles.css?v=4',
+  './js/app.js?v=4',
   './js/utils.js',
   './js/storage.js',
   './js/geodesy.js',
+  './assets/logo.png',
   './assets/favicon.png',
   './assets/icon-180.png',
   './assets/icon-192.png',
