@@ -46,13 +46,15 @@ test('supports optional null amount, phone number, handedOver with date, and mul
   const multi = normalizeJob({
     title: 'Коттедж в Боровлянах',
     works: [
-      { workTypeId: 'topo', amount: 450 },
-      { workTypeId: 'layout', amount: 250 },
-      { workTypeId: 'topo', amount: 999 } // duplicate type ignored
+      { workTypeId: 'topo', amount: 300 },
+      { workTypeId: 'topo', amount: 200 },
+      { workTypeId: 'topo', amount: 150 },
+      { workTypeId: 'layout', amount: 120 },
+      { workTypeId: 'layout', amount: 130 }
     ]
   });
-  assert.equal(multi.works.length, 2);
-  assert.equal(multi.amount, 700);
+  assert.equal(multi.works.length, 5);
+  assert.equal(multi.amount, 900);
   assert.equal(multi.workTypeId, 'topo');
 
   const notHanded = normalizeJob({ title: 'Тест', handedOver: false, handedOverAt: '2026-12-26' });
@@ -63,14 +65,16 @@ test('supports optional null amount, phone number, handedOver with date, and mul
   assert.equal(st.settings.currency, 'BYN');
 });
 
-test('computeMetrics aggregates multi-work objects by work type without double counting', () => {
+test('computeMetrics aggregates repeated works of the same type accurately', () => {
   const state = createEmptyState();
   state.jobs = [
     normalizeJob({
       title: 'Участок',
       works: [
-        { workTypeId: 'topo', amount: 400 },
-        { workTypeId: 'layout', amount: 200 }
+        { workTypeId: 'topo', amount: 250 },
+        { workTypeId: 'topo', amount: 150 },
+        { workTypeId: 'layout', amount: 100 },
+        { workTypeId: 'layout', amount: 100 }
       ],
       date: '2026-12-05',
       status: 'paid',
@@ -80,16 +84,16 @@ test('computeMetrics aggregates multi-work objects by work type without double c
     normalizeJob({ title: 'Старый проект', workTypeId: 'layout', date: '2025-08-10', amount: 500, status: 'paid', handedOver: true })
   ];
 
-  // Month: 5 weekly buckets + exact work-type sums
+  // Month: 5 weekly buckets + exact work-type sums & counts
   const mMonth = computeMetrics(state, { period: 'month', monthKey: '2026-12', year: 2026 });
   assert.equal(mMonth.received, 600);
   assert.equal(mMonth.awaitingSum, 800);
   assert.equal(mMonth.totalContract, 1400);
   const byId = Object.fromEntries(mMonth.typeStats.map((t) => [t.id, t]));
   assert.equal(byId.topo.sum, 400);
-  assert.equal(byId.topo.count, 1);
+  assert.equal(byId.topo.count, 2);
   assert.equal(byId.layout.sum, 200);
-  assert.equal(byId.layout.count, 1);
+  assert.equal(byId.layout.count, 2);
   assert.equal(byId.asbuilt.sum, 800);
   assert.equal(byId.asbuilt.count, 1);
   assert.equal(mMonth.chart.buckets.length, 5);

@@ -109,8 +109,8 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       id: uid(),
       title: 'Участок 15 сот.',
       works: [
-        { workTypeId: 'topo', amount: 450 },
-        { workTypeId: 'layout', amount: 200 }
+        { id: uid(), workTypeId: 'topo', amount: 450 },
+        { id: uid(), workTypeId: 'layout', amount: 200 }
       ],
       date: makeDateInMonth(m0, 5),
       phone: '+375 29 614-22-10',
@@ -246,12 +246,10 @@ export function normalizeJob(raw) {
   let works = [];
 
   if (Array.isArray(raw.works) && raw.works.length > 0) {
-    const seen = new Set();
     for (const item of raw.works) {
       const wtId = WORK_TYPES.some((w) => w.id === item?.workTypeId) ? item.workTypeId : 'topo';
-      if (seen.has(wtId)) continue;
-      seen.add(wtId);
       works.push({
+        id: String(item?.id || uid()),
         workTypeId: wtId,
         amount: normalizeOptionalAmount(item?.amount)
       });
@@ -261,6 +259,7 @@ export function normalizeJob(raw) {
   if (works.length === 0) {
     const wtId = WORK_TYPES.some((w) => w.id === raw.workTypeId) ? raw.workTypeId : 'topo';
     works = [{
+      id: uid(),
       workTypeId: wtId,
       amount: normalizeOptionalAmount(raw.amount)
     }];

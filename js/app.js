@@ -299,8 +299,25 @@ function getFilteredJobs(m) {
   });
 }
 
+function formatWorksSummary(works, sep = ', ') {
+  const counts = new Map();
+  for (const w of works) {
+    counts.set(w.workTypeId, (counts.get(w.workTypeId) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([id, count]) => {
+      const name = getWorkType(id).shortName;
+      return count > 1 ? `${name} ×${count}` : name;
+    })
+    .join(sep);
+}
+
 function buildAccentStyle(works) {
-  const colors = works.map((w) => getWorkType(w.workTypeId).colorVar);
+  const uniqueIds = [];
+  for (const w of works) {
+    if (!uniqueIds.includes(w.workTypeId)) uniqueIds.push(w.workTypeId);
+  }
+  const colors = uniqueIds.map((id) => getWorkType(id).colorVar);
   if (colors.length === 1) return `background:${colors[0]}`;
   const step = 100 / colors.length;
   const stops = colors.map((c, i) => `${c} ${Math.round(i * step)}% ${Math.round((i + 1) * step)}%`).join(', ');
@@ -309,7 +326,7 @@ function buildAccentStyle(works) {
 
 function renderJobCard(job, cur) {
   const works = getJobWorks(job);
-  const typeSummary = works.map((w) => getWorkType(w.workTypeId).shortName).join(', ');
+  const typeSummary = formatWorksSummary(works, ', ');
   const st = getStatus(job.status);
   const isPaid = job.status === 'paid';
   const hasAmount = job.amount !== null && job.amount !== undefined;
@@ -545,7 +562,7 @@ function renderSummaryView(m) {
             <div class="simple-row-left">
               <div>
                 <div class="simple-row-title">${esc(t.name)}</div>
-                <div class="simple-row-sub num">${t.count} ${pluralize(t.count, 'объект', 'объекта', 'объектов')}</div>
+                <div class="simple-row-sub num">${t.count} ${pluralize(t.count, 'работа', 'работы', 'работ')}</div>
               </div>
             </div>
             <div style="text-align:right;">
@@ -781,13 +798,46 @@ function render(animate = false) {
 // =========================================================================
 // MODALS
 // =========================================================================
+function renderWorkEntryHTML(entry, cur, canRemove) {
+  const wt = getWorkType(entry.workTypeId);
+  const amtVal = entry.amount !== null && entry.amount !== undefined
+    ? String(entry.amount).replace('.', ',')
+    : '';
+  return `
+    <div class="work-entry" data-work-id="${esc(entry.id || uid())}">
+      <div class="work-type-wrap">
+        <span class="work-dot" style="background:${wt.colorVar}"></span>
+        <select class="work-type-select" aria-label="Вид работы">
+          ${WORK_TYPES.map((w) => `
+            <option value="${esc(w.id)}" ${w.id === wt.id ? 'selected' : ''}>${esc(w.shortName)}</option>
+          `).join('')}
+        </select>
+        <svg class="work-type-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+      <div class="work-entry-amount">
+        <input
+          class="work-amount-input num"
+          type="text"
+          inputmode="decimal"
+          placeholder="Сумма"
+          value="${esc(amtVal)}"
+        />
+        <span class="work-amount-unit">${esc(cur)}</span>
+      </div>
+      <button type="button" class="work-remove-btn" aria-label="Удалить работу" ${canRemove ? '' : 'hidden'}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  `;
+}
+
 function openJobForm(jobId = null) {
   openDetailJobId = null;
   const job = jobId ? state.jobs.find((j) => j.id === jobId) : null;
   const cur = DEFAULT_CURRENCY;
   const data = job || {
     title: '',
-    works: [{ workTypeId: 'topo', amount: null }],
+    works: [{ id: uid(), workTypeId: 'topo', amount: null }],
     date: getTodayISO(),
     phone: '',
     status: 'awaiting_payment',
@@ -796,7 +846,7 @@ function openJobForm(jobId = null) {
     note: ''
   };
 
-  const initialWorks = new Map(getJobWorks(data).map((w) => [w.workTypeId, w.amount]));
+  const initialWorks = getJobWorks(data);
 
   openModal(job ? 'Изменить' : 'Новый объект', `
     <form id="job-form" data-edit-id="${esc(job?.id || '')}" style="display:flex; flex-direction:column; gap:14px;">
@@ -807,35 +857,19 @@ function openJobForm(jobId = null) {
 
       <div class="field">
         <div class="field-label-row">
-          <span class="field-label">Виды работ</span>
+          <span class="field-label">Работы</span>
           <span class="field-hint num" id="f-works-hint"></span>
         </div>
-        <div class="works-editor" id="works-editor">
-          ${WORK_TYPES.map((w) => {
-            const active = initialWorks.has(w.id);
-            const rawAmt = initialWorks.get(w.id);
-            const amtVal = rawAmt !== null && rawAmt !== undefined ? String(rawAmt).replace('.', ',') : '';
-            return `
-              <div class="work-row ${active ? 'is-active' : ''}" data-work-row="${esc(w.id)}">
-                <button type="button" class="work-row-toggle" data-toggle-work="${esc(w.id)}" aria-pressed="${active ? 'true' : 'false'}">
-                  <span class="work-check" style="--w-color:${w.colorVar}"></span>
-                  <span class="work-row-name">${esc(w.shortName)}</span>
-                </button>
-                <div class="work-row-amount">
-                  <input
-                    class="work-amount-input num"
-                    type="text"
-                    inputmode="decimal"
-                    data-work-amount="${esc(w.id)}"
-                    placeholder="Сумма"
-                    value="${esc(amtVal)}"
-                    ${active ? '' : 'tabindex="-1"'}
-                  />
-                  <span class="work-amount-unit">${esc(cur)}</span>
-                </div>
-              </div>
-            `;
-          }).join('')}
+        <div class="works-list" id="works-list">
+          ${initialWorks.map((w) => renderWorkEntryHTML(w, cur, initialWorks.length > 1)).join('')}
+        </div>
+        <div class="work-add-bar" id="work-add-bar">
+          ${WORK_TYPES.map((w) => `
+            <button type="button" class="work-add-chip" data-add-work="${esc(w.id)}">
+              <span class="work-dot" style="background:${w.colorVar}"></span>
+              <span>+ ${esc(w.shortName)}</span>
+            </button>
+          `).join('')}
         </div>
       </div>
 
@@ -859,63 +893,67 @@ function openJobForm(jobId = null) {
   `);
 
   const form = modalBody.querySelector('#job-form');
+  const worksListEl = form.querySelector('#works-list');
   const hintEl = form.querySelector('#f-works-hint');
 
-  const syncWorksHint = () => {
-    const activeRows = [...form.querySelectorAll('.work-row.is-active')];
-    if (activeRows.length <= 1) {
-      hintEl.textContent = 'Можно несколько';
-      hintEl.classList.remove('is-total');
-      return;
-    }
+  const syncWorksUI = () => {
+    const entries = [...worksListEl.querySelectorAll('.work-entry')];
+    const canRemove = entries.length > 1;
     let sum = 0;
     let hasAny = false;
-    activeRows.forEach((row) => {
-      const val = row.querySelector('.work-amount-input').value.trim();
+
+    entries.forEach((entry) => {
+      const rmBtn = entry.querySelector('.work-remove-btn');
+      if (rmBtn) rmBtn.hidden = !canRemove;
+      const val = entry.querySelector('.work-amount-input').value.trim();
       const parsed = val ? parseAmount(val) : 0;
       if (parsed > 0) {
         sum += parsed;
         hasAny = true;
       }
     });
-    if (hasAny) {
+
+    if (entries.length <= 1) {
+      hintEl.textContent = '';
+      hintEl.classList.remove('is-total');
+    } else if (hasAny) {
       hintEl.textContent = `Итого ${formatMoney(sum, cur)}`;
       hintEl.classList.add('is-total');
     } else {
-      hintEl.textContent = `Выбрано: ${activeRows.length}`;
+      hintEl.textContent = `${entries.length} ${pluralize(entries.length, 'работа', 'работы', 'работ')}`;
       hintEl.classList.remove('is-total');
     }
   };
 
-  form.querySelectorAll('.work-row').forEach((row) => {
-    const toggleBtn = row.querySelector('.work-row-toggle');
-    const amtInput = row.querySelector('.work-amount-input');
-
-    const toggleRow = () => {
-      const isActive = row.classList.contains('is-active');
-      const activeCount = form.querySelectorAll('.work-row.is-active').length;
-      if (isActive && activeCount <= 1) return;
-
-      const next = !isActive;
-      row.classList.toggle('is-active', next);
-      toggleBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
-      if (next) {
-        amtInput.removeAttribute('tabindex');
-      } else {
-        amtInput.setAttribute('tabindex', '-1');
-      }
-      syncWorksHint();
-    };
-
-    toggleBtn.addEventListener('click', toggleRow);
-    row.addEventListener('click', (ev) => {
-      if (ev.target.closest('.work-row-toggle') || ev.target.closest('.work-amount-input')) return;
-      if (!row.classList.contains('is-active')) toggleRow();
-    });
-    amtInput.addEventListener('input', syncWorksHint);
+  worksListEl.addEventListener('change', (ev) => {
+    const sel = ev.target.closest('.work-type-select');
+    if (!sel) return;
+    const dot = sel.closest('.work-type-wrap')?.querySelector('.work-dot');
+    if (dot) dot.style.background = getWorkType(sel.value).colorVar;
   });
 
-  syncWorksHint();
+  worksListEl.addEventListener('input', (ev) => {
+    if (ev.target.closest('.work-amount-input')) syncWorksUI();
+  });
+
+  worksListEl.addEventListener('click', (ev) => {
+    const rm = ev.target.closest('.work-remove-btn');
+    if (!rm) return;
+    const entries = worksListEl.querySelectorAll('.work-entry');
+    if (entries.length <= 1) return;
+    rm.closest('.work-entry')?.remove();
+    syncWorksUI();
+  });
+
+  form.querySelector('#work-add-bar').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-add-work]');
+    if (!btn) return;
+    const typeId = btn.dataset.addWork;
+    worksListEl.insertAdjacentHTML('beforeend', renderWorkEntryHTML({ id: uid(), workTypeId: typeId, amount: null }, cur, true));
+    syncWorksUI();
+  });
+
+  syncWorksUI();
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -925,16 +963,17 @@ function openJobForm(jobId = null) {
 
     if (!title) return showToast('Укажите объект');
 
-    const works = [...form.querySelectorAll('.work-row.is-active')].map((row) => {
-      const rawAmountStr = row.querySelector('.work-amount-input').value.trim();
+    const works = [...worksListEl.querySelectorAll('.work-entry')].map((entry) => {
+      const rawAmountStr = entry.querySelector('.work-amount-input').value.trim();
       const parsed = rawAmountStr ? parseAmount(rawAmountStr) : 0;
       return {
-        workTypeId: row.dataset.workRow,
+        id: entry.dataset.workId || uid(),
+        workTypeId: entry.querySelector('.work-type-select').value,
         amount: parsed > 0 ? parsed : null
       };
     });
 
-    if (works.length === 0) return showToast('Выберите вид работ');
+    if (works.length === 0) return showToast('Добавьте хотя бы одну работу');
 
     const normalized = normalizeJob({
       id: existing?.id || uid(),
@@ -975,7 +1014,7 @@ function openJobDetails(jobId, opts = {}) {
   const works = getJobWorks(job);
   const worksHeader = works.length === 1
     ? getWorkType(works[0].workTypeId).name
-    : works.map((w) => getWorkType(w.workTypeId).shortName).join(' · ');
+    : formatWorksSummary(works, ' · ');
   const st = getStatus(job.status);
   const isPaid = job.status === 'paid';
   const hasAmount = job.amount !== null && job.amount !== undefined;

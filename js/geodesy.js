@@ -178,10 +178,11 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
     let count = 0;
     let sum = 0;
     for (const j of scopedJobs) {
-      const match = getJobWorks(j).find((w) => w.workTypeId === wt.id);
-      if (match) {
-        count += 1;
-        sum += match.amount === null || match.amount === undefined ? 0 : (Number(match.amount) || 0);
+      for (const w of getJobWorks(j)) {
+        if (w.workTypeId === wt.id) {
+          count += 1;
+          sum += w.amount === null || w.amount === undefined ? 0 : (Number(w.amount) || 0);
+        }
       }
     }
     sum = round2(sum);
