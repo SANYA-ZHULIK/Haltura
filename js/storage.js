@@ -30,7 +30,7 @@ export const WORK_TYPES = [
 ];
 
 export const STATUSES = [
-  { id: 'awaiting_payment', label: 'Ждёт оплаты', css: 'is-debt' },
+  { id: 'awaiting_payment', label: 'Не оплачено', css: 'is-unpaid' },
   { id: 'paid', label: 'Оплачен', css: 'is-paid' }
 ];
 
@@ -67,7 +67,7 @@ function makeDateInMonth(monthKey, day) {
 
 export function createEmptyState(settings = {}) {
   return {
-    version: 3,
+    version: 4,
     isDemo: false,
     settings: {
       theme: 'dark',
@@ -87,7 +87,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
   const m5 = shiftMonthKey(m0, -5);
 
   return {
-    version: 3,
+    version: 4,
     isDemo: true,
     settings: {
       theme: 'dark',
@@ -102,6 +102,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 650,
         phone: '+375 29 614-22-10',
         status: 'paid',
+        handedOver: true,
         note: 'М 1:500, DWG + PDF'
       },
       {
@@ -112,6 +113,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 780,
         phone: '+375 33 380-45-19',
         status: 'awaiting_payment',
+        handedOver: false,
         note: 'Передать PDF и DWG'
       },
       {
@@ -122,6 +124,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: null,
         phone: '+375 29 771-10-44',
         status: 'awaiting_payment',
+        handedOver: false,
         note: 'Сумму уточнить после выезда'
       },
       {
@@ -132,6 +135,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 260,
         phone: '',
         status: 'paid',
+        handedOver: false,
         note: ''
       },
       {
@@ -142,6 +146,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 840,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       },
       {
@@ -152,6 +157,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 540,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       },
       {
@@ -162,6 +168,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 920,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       },
       {
@@ -172,6 +179,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 580,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       },
       {
@@ -182,6 +190,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 890,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       },
       {
@@ -192,6 +201,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 460,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       },
       {
@@ -202,6 +212,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
         amount: 720,
         phone: '',
         status: 'paid',
+        handedOver: true,
         note: ''
       }
     ]
@@ -227,6 +238,7 @@ export function normalizeJob(raw) {
     amount,
     phone: String(raw.phone || '').trim(),
     status,
+    handedOver: Boolean(raw.handedOver),
     note: String(raw.note || '').trim()
   };
 }
@@ -237,7 +249,7 @@ export function normalizeState(raw) {
   const currency = CURRENCIES.includes(raw.settings?.currency) ? raw.settings.currency : 'BYN';
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.map(normalizeJob) : [];
   return {
-    version: 3,
+    version: 4,
     isDemo: Boolean(raw.isDemo),
     settings: { theme, currency },
     jobs
@@ -292,6 +304,7 @@ export function exportJobsCSV(state) {
     'Объект',
     'Вид работ',
     'Статус',
+    'Отдан',
     `Сумма (${cur})`,
     'Телефон',
     'Комментарий'
@@ -312,6 +325,7 @@ export function exportJobsCSV(state) {
         j.title,
         wt.name,
         st.label,
+        j.handedOver ? 'Да' : 'Нет',
         j.amount === null ? 'Не указана' : j.amount,
         j.phone,
         j.note

@@ -1,10 +1,10 @@
-const CACHE_NAME = 'levak-geo-v4';
+const CACHE_NAME = 'levak-geo-v5';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=4',
-  './css/styles.css?v=4',
-  './js/app.js?v=4',
+  './manifest.json?v=5',
+  './css/styles.css?v=5',
+  './js/app.js?v=5',
   './js/utils.js',
   './js/storage.js',
   './js/geodesy.js',

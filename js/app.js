@@ -39,14 +39,15 @@ import {
 } from './utils.js';
 
 let state = loadState();
-let activeView = 'journal'; // 'journal' | 'summary'
-let period = 'month';       // 'month' | 'year' | 'all'
+let activeView = 'journal';     // 'journal' | 'summary'
+let journalSection = 'active';  // 'active' | 'handed'
+let period = 'month';           // 'month' | 'year' | 'all'
 let selectedMonth = getCurrentMonthKey();
 let selectedYear = Number(selectedMonth.slice(0, 4));
 
 // Journal filters
-let filterType = 'all';     // 'all' | 'topo' | 'asbuilt' | 'layout'
-let filterStatus = 'all';   // 'all' | 'awaiting_payment' | 'paid'
+let filterType = 'all';         // 'all' | 'topo' | 'asbuilt' | 'layout'
+let filterStatus = 'all';       // 'all' | 'awaiting_payment' | 'paid'
 let searchQuery = '';
 
 // Summary bar selection
@@ -72,17 +73,30 @@ const THEME_META = {
 
 let isModalOpen = false;
 let toastTimer = null;
+let suppressClickUntil = 0;
 
 function persist() {
   saveState(state);
 }
 
-function showToast(msg) {
-  toastHost.innerHTML = `<div class="toast">${esc(msg)}</div>`;
+function showToast(msg, undoAction = null) {
+  toastHost.innerHTML = `
+    <div class="toast">
+      <span>${esc(msg)}</span>
+      ${undoAction ? `<button type="button" class="toast-undo" id="btn-toast-undo">Отменить</button>` : ''}
+    </div>
+  `;
+  if (undoAction) {
+    document.getElementById('btn-toast-undo')?.addEventListener('click', () => {
+      undoAction();
+      toastHost.innerHTML = '';
+      clearTimeout(toastTimer);
+    });
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastHost.innerHTML = '';
-  }, 2100);
+  }, undoAction ? 3600 : 2200);
 }
 
 function applyTheme(theme) {
@@ -138,9 +152,11 @@ function syncControls() {
   }
 }
 
-function getFilteredJobs(m) {
+function getFilteredJobs(m, section = journalSection) {
   const q = searchQuery.trim().toLowerCase();
+  const wantHanded = section === 'handed';
   return m.scopedJobs.filter((j) => {
+    if (Boolean(j.handedOver) !== wantHanded) return false;
     if (filterType !== 'all' && j.workTypeId !== filterType) return false;
     if (filterStatus !== 'all' && j.status !== filterStatus) return false;
     if (q) {
@@ -159,51 +175,62 @@ function renderJobCard(job, cur) {
   const hasAmount = job.amount !== null && job.amount !== undefined;
 
   const amountHtml = hasAmount
-    ? `<div class="job-amount num ${isPaid ? 'is-paid' : 'is-debt'}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>`
+    ? `<div class="job-amount num ${isPaid ? 'is-paid' : 'is-unpaid'}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>`
     : `<div class="job-amount is-empty">Не указана</div>`;
 
-  return `
-    <article class="job-card" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
-      <span class="job-accent" style="background:${wt.colorVar}"></span>
-      <div class="job-top">
-        <div class="job-meta-left">
-          <span class="job-type-label">${esc(wt.shortName)}</span>
-          <span>·</span>
-          <span class="num">${esc(formatShortDate(job.date))}</span>
-        </div>
-        <span class="badge ${st.css}">${esc(st.label)}</span>
-      </div>
+  const swipeLabel = job.handedOver ? '↩ Вернуть' : '✓ Отдать';
+  const swipeClass = job.handedOver ? 'is-restore' : 'is-handover';
 
-      <div class="job-main">
-        <div class="job-info">
-          <div class="job-title">${esc(job.title)}</div>
-          ${job.phone ? `<div class="job-sub num">${esc(job.phone)}</div>` : ''}
+  return `
+    <div class="swipe-row" data-swipe-id="${esc(job.id)}">
+      <div class="swipe-bg ${swipeClass}" aria-hidden="true">${swipeLabel}</div>
+      <article class="job-card" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
+        <span class="job-accent" style="background:${wt.colorVar}"></span>
+        <div class="job-top">
+          <div class="job-meta-left">
+            <span class="job-type-label">${esc(wt.shortName)}</span>
+            <span>·</span>
+            <span class="num">${esc(formatShortDate(job.date))}</span>
+          </div>
+          <span class="status-text ${st.css}">${esc(st.label)}</span>
         </div>
-        <div class="job-money">
-          ${amountHtml}
+
+        <div class="job-main">
+          <div class="job-info">
+            <div class="job-title">${esc(job.title)}</div>
+            ${job.phone ? `<div class="job-sub num">${esc(job.phone)}</div>` : ''}
+          </div>
+          <div class="job-money">
+            ${amountHtml}
+          </div>
         </div>
-      </div>
-    </article>
+      </article>
+    </div>
   `;
 }
 
 function renderJobsFeedHTML(m) {
   const cur = m.currency;
-  const jobs = getFilteredJobs(m);
+  const jobs = getFilteredJobs(m, journalSection);
   const hasFilter = filterType !== 'all' || filterStatus !== 'all' || searchQuery.trim().length > 0;
 
   const filterInfo = hasFilter ? `
     <div class="active-filter-row">
-      <span class="num">${jobs.length} из ${m.scopedJobs.length}</span>
+      <span class="num">${jobs.length} из ${m.scopedJobs.filter((j) => Boolean(j.handedOver) === (journalSection === 'handed')).length}</span>
       <button type="button" class="link-btn" data-action="reset-filters">Сбросить</button>
     </div>
   ` : '';
 
   if (jobs.length === 0) {
+    const emptyMsg = hasFilter
+      ? 'Ничего не найдено'
+      : journalSection === 'handed'
+        ? 'Отданных объектов пока нет'
+        : 'Подработок пока нет';
     return `
       ${filterInfo}
       <div class="empty-box">
-        <div>${hasFilter ? 'Ничего не найдено' : 'Подработок пока нет'}</div>
+        <div>${emptyMsg}</div>
         ${hasFilter ? `<button type="button" class="btn btn-secondary btn-sm" data-action="reset-filters">Показать все</button>` : ''}
       </div>
     `;
@@ -226,6 +253,9 @@ function renderJournalView(m) {
     </div>
   ` : '';
 
+  const activeCount = m.scopedJobs.filter((j) => !j.handedOver).length;
+  const handedCount = m.scopedJobs.filter((j) => j.handedOver).length;
+
   return `
     ${demoBanner}
 
@@ -237,8 +267,8 @@ function renderJournalView(m) {
         </div>
 
         <button type="button" class="kpi-cell is-right" data-action="filter-status" data-val="${filterStatus === 'awaiting_payment' ? 'all' : 'awaiting_payment'}">
-          <div class="kpi-label">Ждёт оплаты</div>
-          <div class="kpi-val num ${m.awaitingSum > 0 ? 'is-amber' : ''}">${formatMoney(m.awaitingSum, cur)}</div>
+          <div class="kpi-label">Не оплачено</div>
+          <div class="kpi-val num ${m.awaitingSum > 0 ? 'is-unpaid' : ''}">${formatMoney(m.awaitingSum, cur)}</div>
         </button>
       </div>
     </section>
@@ -272,9 +302,20 @@ function renderJournalView(m) {
         `).join('')}
       </div>
 
+      <div class="section-switch" role="tablist" aria-label="Раздел списка">
+        <button type="button" class="section-switch-btn ${journalSection === 'active' ? 'active' : ''}" data-action="switch-section" data-val="active">
+          <span>Текущие</span>
+          <span class="switch-count num">${activeCount}</span>
+        </button>
+        <button type="button" class="section-switch-btn ${journalSection === 'handed' ? 'active' : ''}" data-action="switch-section" data-val="handed">
+          <span>Отданные</span>
+          <span class="switch-count num">${handedCount}</span>
+        </button>
+      </div>
+
       <div class="filter-pills">
         <button type="button" class="filter-pill ${filterStatus === 'all' ? 'active' : ''}" data-action="filter-status" data-val="all">Все</button>
-        <button type="button" class="filter-pill ${filterStatus === 'awaiting_payment' ? 'active' : ''}" data-action="filter-status" data-val="awaiting_payment">Ждёт оплаты</button>
+        <button type="button" class="filter-pill ${filterStatus === 'awaiting_payment' ? 'active' : ''}" data-action="filter-status" data-val="awaiting_payment">Не оплачено</button>
         <button type="button" class="filter-pill ${filterStatus === 'paid' ? 'active' : ''}" data-action="filter-status" data-val="paid">Оплачен</button>
       </div>
     </div>
@@ -296,7 +337,7 @@ function renderSummaryView(m) {
     <section class="panel">
       <div class="panel-head">
         <h2 class="panel-title">6 месяцев</h2>
-        <span class="num" style="font-size:13px; font-weight:600; color:var(--lime);">${formatMoney(sixTotal, cur)}</span>
+        <span class="num" style="font-size:15px; font-weight:700; color:var(--lime);">${formatMoney(sixTotal, cur)}</span>
       </div>
       <div class="mbar-readout">
         <span style="color:var(--text-secondary);">${esc(formatMonthCompact(activeBar.monthKey))}</span>
@@ -320,7 +361,7 @@ function renderSummaryView(m) {
     <section class="panel">
       <div class="panel-head">
         <h2 class="panel-title">Виды работ</h2>
-        <span class="num" style="font-size:13px; color:var(--text-secondary);">${formatMoney(m.totalContract, cur)}</span>
+        <span class="num" style="font-size:15px; color:var(--text-secondary);">${formatMoney(m.totalContract, cur)}</span>
       </div>
       <div class="simple-list">
         ${m.typeStats.map((t) => `
@@ -332,7 +373,7 @@ function renderSummaryView(m) {
               </div>
             </div>
             <div style="text-align:right;">
-              <div class="num" style="font-size:14px; font-weight:600;">${formatMoney(t.sum, cur)}</div>
+              <div class="num" style="font-size:16px; font-weight:700;">${formatMoney(t.sum, cur)}</div>
               <div class="simple-row-sub num">${t.share}%</div>
             </div>
           </div>
@@ -340,6 +381,132 @@ function renderSummaryView(m) {
       </div>
     </section>
   `;
+}
+
+// =========================================================================
+// SWIPE-RIGHT TO MARK HANDED OVER ("Отданные") / RESTORE
+// =========================================================================
+function toggleHandedOver(jobId, withUndo = true) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  const prev = Boolean(job.handedOver);
+  job.handedOver = !prev;
+  persist();
+  render();
+
+  const msg = job.handedOver ? 'Перенесено в Отданные' : 'Возвращено в Текущие';
+  showToast(
+    msg,
+    withUndo
+      ? () => {
+          const target = state.jobs.find((j) => j.id === jobId);
+          if (!target) return;
+          target.handedOver = prev;
+          persist();
+          render();
+        }
+      : null
+  );
+}
+
+function bindSwipeCards(root) {
+  root.querySelectorAll('.swipe-row').forEach((row) => {
+    const card = row.querySelector('.job-card');
+    if (!card) return;
+    const jobId = row.dataset.swipeId;
+
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let dx = 0;
+    let locked = null; // null | 'horizontal' | 'vertical'
+    let active = false;
+
+    const begin = (x, y) => {
+      startX = x;
+      startY = y;
+      startTime = performance.now();
+      dx = 0;
+      locked = null;
+      active = true;
+    };
+
+    const move = (x, y, ev) => {
+      if (!active) return;
+      const diffX = x - startX;
+      const diffY = y - startY;
+
+      if (locked === null) {
+        if (Math.abs(diffX) < 8 && Math.abs(diffY) < 8) return;
+        if (diffX > 0 && Math.abs(diffX) > Math.abs(diffY) * 1.15) {
+          locked = 'horizontal';
+          row.classList.add('is-swiping');
+        } else {
+          locked = 'vertical';
+          active = false;
+          return;
+        }
+      }
+
+      if (locked !== 'horizontal') return;
+      if (ev && ev.cancelable) ev.preventDefault();
+      dx = Math.max(0, Math.min(148, diffX));
+      card.style.transform = `translateX(${dx}px)`;
+    };
+
+    const finish = () => {
+      if (!active) return;
+      active = false;
+
+      if (locked !== 'horizontal') {
+        locked = null;
+        return;
+      }
+
+      const elapsed = Math.max(1, performance.now() - startTime);
+      const velocity = dx / elapsed;
+      row.classList.remove('is-swiping');
+      suppressClickUntil = performance.now() + 320;
+
+      if (dx >= 84 || (dx >= 44 && velocity > 0.45)) {
+        card.style.transform = 'translateX(105%)';
+        setTimeout(() => toggleHandedOver(jobId, true), 170);
+      } else {
+        card.style.transform = '';
+      }
+
+      dx = 0;
+      locked = null;
+    };
+
+    // Touch events (iOS & Android)
+    row.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      begin(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    row.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 1) return;
+      move(e.touches[0].clientX, e.touches[0].clientY, e);
+    }, { passive: false });
+
+    row.addEventListener('touchend', finish, { passive: true });
+    row.addEventListener('touchcancel', finish, { passive: true });
+
+    // Mouse drag support (desktop convenience)
+    row.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      begin(e.clientX, e.clientY);
+      const onMouseMove = (ev) => move(ev.clientX, ev.clientY, ev);
+      const onMouseUp = () => {
+        finish();
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      };
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    });
+  });
 }
 
 function render(animate = false) {
@@ -356,11 +523,16 @@ function render(animate = false) {
 
   if (activeView === 'journal') {
     workspaceEl.innerHTML = renderJournalView(m);
+    bindSwipeCards(workspaceEl);
+
     const searchEl = document.getElementById('journal-search');
     searchEl?.addEventListener('input', (e) => {
       searchQuery = e.target.value;
       const box = document.getElementById('jobs-feed-container');
-      if (box) box.innerHTML = renderJobsFeedHTML(getMetrics());
+      if (box) {
+        box.innerHTML = renderJobsFeedHTML(getMetrics());
+        bindSwipeCards(box);
+      }
     });
   } else {
     workspaceEl.innerHTML = renderSummaryView(m);
@@ -380,6 +552,7 @@ function openJobForm(jobId = null, prefill = {}) {
     amount: prefill.amount ?? null,
     phone: prefill.phone || '',
     status: prefill.status || 'awaiting_payment',
+    handedOver: Boolean(prefill.handedOver),
     note: prefill.note || ''
   };
 
@@ -388,7 +561,7 @@ function openJobForm(jobId = null, prefill = {}) {
     : '';
 
   openModal(job ? 'Изменить' : 'Новая подработка', `
-    <form id="job-form" data-edit-id="${esc(job?.id || '')}" style="display:flex; flex-direction:column; gap:13px;">
+    <form id="job-form" data-edit-id="${esc(job?.id || '')}" style="display:flex; flex-direction:column; gap:14px;">
       <div class="field">
         <span class="field-label">Вид работ</span>
         <input type="hidden" id="f-type" value="${esc(data.workTypeId)}" />
@@ -481,6 +654,7 @@ function openJobForm(jobId = null, prefill = {}) {
       amount,
       phone: form.querySelector('#f-phone').value.trim(),
       status: statusInput.value,
+      handedOver: existing ? existing.handedOver : false,
       note: form.querySelector('#f-note').value.trim()
     });
 
@@ -491,6 +665,7 @@ function openJobForm(jobId = null, prefill = {}) {
     } else {
       state.jobs.unshift(normalized);
       state.isDemo = false;
+      journalSection = 'active';
       if (period === 'month') selectedMonth = normalized.date.slice(0, 7);
       if (period === 'year') selectedYear = Number(normalized.date.slice(0, 4));
       showToast('Добавлено');
@@ -514,24 +689,29 @@ function openJobDetails(jobId) {
   openModal('Подработка', `
     <div class="detail-top">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span style="font-size:12px; color:var(--text-secondary);">
+        <span style="font-size:13.5px; color:var(--text-secondary);">
           ${esc(wt.name)}
         </span>
-        <span class="badge ${st.css}">${esc(st.label)}</span>
+        <span class="status-text ${st.css}">${esc(st.label)}</span>
       </div>
       ${hasAmount
-        ? `<div class="detail-sum num" style="color:${job.status === 'paid' ? 'var(--lime)' : 'var(--amber)'}">${formatNumber(job.amount)}<span class="unit">${esc(cur)}</span></div>`
+        ? `<div class="detail-sum num" style="color:${job.status === 'paid' ? 'var(--lime)' : 'var(--unpaid)'}">${formatNumber(job.amount)}<span class="unit">${esc(cur)}</span></div>`
         : `<div class="detail-sum is-empty">Сумма не указана</div>`
       }
-      <div style="font-size:14.5px; font-weight:600;">${esc(job.title)}</div>
+      <div style="font-size:17px; font-weight:600;">${esc(job.title)}</div>
     </div>
 
     <div>
       <div class="detail-kv"><span class="detail-k">Дата</span><span class="detail-v num">${esc(formatFullDate(job.date))}</span></div>
       ${job.phone ? `<div class="detail-kv"><span class="detail-k">Телефон</span><a class="detail-v detail-link num" href="${esc(telHref)}">${esc(job.phone)}</a></div>` : ''}
+      <div class="detail-kv"><span class="detail-k">Раздел</span><span class="detail-v">${job.handedOver ? 'Отданные' : 'Текущие'}</span></div>
     </div>
 
     ${job.note ? `<div class="detail-note">${esc(job.note)}</div>` : ''}
+
+    <button type="button" class="btn btn-secondary" data-action="toggle-handover" data-id="${esc(job.id)}">
+      ${job.handedOver ? 'Вернуть в текущие' : 'Отметить как отдан'}
+    </button>
 
     <div class="btn-row">
       <button type="button" class="btn btn-primary" data-action="edit-job" data-id="${esc(job.id)}">Изменить</button>
@@ -605,11 +785,17 @@ async function handleAction(el) {
 
   switch (action) {
     case 'view-job':
+      if (performance.now() < suppressClickUntil) return;
       openJobDetails(el.dataset.id);
       break;
 
     case 'edit-job':
       openJobForm(el.dataset.id);
+      break;
+
+    case 'toggle-handover':
+      closeModal();
+      toggleHandedOver(el.dataset.id, true);
       break;
 
     case 'copy-job': {
@@ -644,6 +830,7 @@ async function handleAction(el) {
         amount: job.amount,
         phone: job.phone,
         status: 'awaiting_payment',
+        handedOver: false,
         note: job.note
       });
       break;
@@ -659,6 +846,11 @@ async function handleAction(el) {
       showToast('Удалено');
       break;
     }
+
+    case 'switch-section':
+      journalSection = el.dataset.val === 'handed' ? 'handed' : 'active';
+      render();
+      break;
 
     case 'toggle-type-filter':
       filterType = filterType === el.dataset.val ? 'all' : el.dataset.val;
