@@ -1,4 +1,4 @@
-import { DEFAULT_CURRENCY, WORK_TYPES, getJobWorks, shiftMonthKey } from './storage.js';
+import { DEFAULT_CURRENCY, WORK_TYPES, getJobWorks, getPaymentStats, shiftMonthKey } from './storage.js';
 
 const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const MONTHS_SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
@@ -47,8 +47,15 @@ function numericAmount(job) {
 }
 
 function summarizeBucket(items, label, fullLabel) {
-  const paid = round2(items.filter((j) => j.status === 'paid').reduce((s, j) => s + numericAmount(j), 0));
-  const unpaid = round2(items.filter((j) => j.status !== 'paid').reduce((s, j) => s + numericAmount(j), 0));
+  let paid = 0;
+  let unpaid = 0;
+  for (const j of items) {
+    const ps = getPaymentStats(j);
+    paid += ps.paidAmount;
+    unpaid += ps.unpaidAmount;
+  }
+  paid = round2(paid);
+  unpaid = round2(unpaid);
   return {
     label,
     fullLabel,
@@ -159,18 +166,16 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
     return true;
   });
 
-  // Handed-over jobs stay included in all financial totals
-  const received = round2(
-    scopedJobs
-      .filter((j) => j.status === 'paid')
-      .reduce((s, j) => s + numericAmount(j), 0)
-  );
-
-  const awaitingSum = round2(
-    scopedJobs
-      .filter((j) => j.status === 'awaiting_payment')
-      .reduce((s, j) => s + numericAmount(j), 0)
-  );
+  // Handed-over jobs stay included in all financial totals; partial payments split accurately
+  let received = 0;
+  let awaitingSum = 0;
+  for (const j of scopedJobs) {
+    const ps = getPaymentStats(j);
+    received += ps.paidAmount;
+    awaitingSum += ps.unpaidAmount;
+  }
+  received = round2(received);
+  awaitingSum = round2(awaitingSum);
 
   const totalContract = round2(scopedJobs.reduce((s, j) => s + numericAmount(j), 0));
 

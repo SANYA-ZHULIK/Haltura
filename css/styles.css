@@ -768,6 +768,7 @@ button, input, select, textarea {
 }
 
 .status-text.is-paid { color: var(--lime); }
+.status-text.is-partial { color: var(--amber); }
 .status-text.is-unpaid { color: var(--unpaid); }
 
 .job-main {
@@ -817,6 +818,14 @@ button, input, select, textarea {
 
 .job-amount.is-paid { color: var(--lime); }
 .job-amount.is-unpaid { color: var(--unpaid); }
+
+.job-amount-rem {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--unpaid);
+  margin-top: 2px;
+  white-space: nowrap;
+}
 
 .job-amount.is-empty {
   font-size: var(--fs-sm);
@@ -1458,7 +1467,17 @@ input[type="date"].input {
   white-space: pre-line;
 }
 
-/* Interactive Per-Work Handover List in Detail Preview */
+.detail-pay-sub {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-top: -1px;
+}
+
+.detail-pay-sub .is-paid { color: var(--lime); }
+.detail-pay-sub .is-unpaid { color: var(--unpaid); }
+
+/* Interactive Per-Work Payment List in Detail Preview */
 .detail-works {
   display: flex;
   flex-direction: column;
@@ -1495,7 +1514,7 @@ input[type="date"].input {
   gap: 10px;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease, opacity 0.18s ease;
+  transition: background 0.14s ease;
 }
 
 .detail-work-row:last-child {
@@ -1524,19 +1543,19 @@ input[type="date"].input {
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.detail-work-row.is-handed .detail-work-check {
-  background: var(--sky-soft);
-  border-color: var(--sky);
+.detail-work-row.is-paid .detail-work-check {
+  background: var(--lime-soft);
+  border-color: var(--lime);
 }
 
-.detail-work-row.is-handed .detail-work-check::after {
+.detail-work-row.is-paid .detail-work-check::after {
   content: "";
   position: absolute;
   left: 5px;
   top: 2px;
   width: 4.5px;
   height: 8.5px;
-  border: solid var(--sky);
+  border: solid var(--lime);
   border-width: 0 1.8px 1.8px 0;
   transform: rotate(42deg);
 }
@@ -1549,12 +1568,6 @@ input[type="date"].input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: opacity 0.18s ease;
-}
-
-.detail-work-date {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
 }
 
 .detail-work-amt {
@@ -1563,16 +1576,14 @@ input[type="date"].input {
   color: var(--text-primary);
   flex-shrink: 0;
   white-space: nowrap;
-  transition: opacity 0.18s ease;
 }
 
-.detail-work-row.is-handed .detail-work-name,
-.detail-work-row.is-handed .detail-work-amt {
-  opacity: 0.48;
-}
-
-.job-meta-partial {
-  color: var(--sky);
+.detail-work-amt.is-paid { color: var(--lime); }
+.detail-work-amt.is-unpaid { color: var(--unpaid); }
+.detail-work-amt.is-empty {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .detail-kv {

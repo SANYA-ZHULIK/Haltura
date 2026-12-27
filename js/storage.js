@@ -31,6 +31,7 @@ export const WORK_TYPES = [
 
 export const STATUSES = [
   { id: 'awaiting_payment', label: 'Не оплачено', css: 'is-unpaid' },
+  { id: 'partial', label: 'Частично', css: 'is-partial' },
   { id: 'paid', label: 'Оплачен', css: 'is-paid' }
 ];
 
@@ -50,34 +51,41 @@ export function getJobWorks(job) {
     id: 'w0',
     workTypeId: WORK_TYPES.some((w) => w.id === job?.workTypeId) ? job.workTypeId : 'topo',
     amount: job?.amount ?? null,
-    handedOver: Boolean(job?.handedOver),
-    handedOverAt: job?.handedOver ? (job?.handedOverAt || '') : ''
+    paid: job?.status === 'paid'
   }];
 }
 
-export function getHandoverStats(job) {
+export function getPaymentStats(job) {
   const works = getJobWorks(job);
   const total = works.length;
-  const handed = works.filter((w) => w.handedOver).length;
+  let paidCount = 0;
+  let paidAmount = 0;
+  let unpaidAmount = 0;
+
+  for (const w of works) {
+    const amt = w.amount === null || w.amount === undefined ? 0 : (Number(w.amount) || 0);
+    if (w.paid) {
+      paidCount += 1;
+      paidAmount += amt;
+    } else {
+      unpaidAmount += amt;
+    }
+  }
+
   return {
-    handed,
+    paidCount,
     total,
-    all: total > 0 && handed === total,
-    partial: handed > 0 && handed < total,
-    none: handed === 0
+    paidAmount: Math.round(paidAmount * 100) / 100,
+    unpaidAmount: Math.round(unpaidAmount * 100) / 100,
+    all: total > 0 && paidCount === total,
+    partial: paidCount > 0 && paidCount < total,
+    none: paidCount === 0
   };
 }
 
-export function syncJobHandover(job) {
-  const works = getJobWorks(job);
-  const allHanded = works.length > 0 && works.every((w) => Boolean(w.handedOver));
-  job.handedOver = allHanded;
-  if (allHanded) {
-    const dates = works.map((w) => w.handedOverAt).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
-    job.handedOverAt = dates.length > 0 ? dates[dates.length - 1] : (job.handedOverAt || '');
-  } else {
-    job.handedOverAt = '';
-  }
+export function syncJobPayment(job) {
+  const ps = getPaymentStats(job);
+  job.status = ps.all ? 'paid' : (ps.partial ? 'partial' : 'awaiting_payment');
   return job;
 }
 
@@ -120,7 +128,7 @@ function normalizeISODate(val) {
 
 export function createEmptyState(settings = {}) {
   return {
-    version: 6,
+    version: 7,
     isDemo: false,
     settings: {
       theme: THEMES.includes(settings.theme) ? settings.theme : 'dark',
@@ -143,12 +151,11 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       id: uid(),
       title: 'Участок 15 сот.',
       works: [
-        { id: uid(), workTypeId: 'topo', amount: 450, handedOver: true, handedOverAt: makeDateInMonth(m0, 6) },
-        { id: uid(), workTypeId: 'layout', amount: 200, handedOver: true, handedOverAt: makeDateInMonth(m0, 7) }
+        { id: uid(), workTypeId: 'topo', amount: 450, paid: true },
+        { id: uid(), workTypeId: 'layout', amount: 200, paid: true }
       ],
       date: makeDateInMonth(m0, 5),
       phone: '+375 29 614-22-10',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m0, 7),
       note: 'М 1:500, DWG + PDF, вынос углов'
@@ -157,21 +164,21 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       id: uid(),
       title: 'Плита перекрытия, дом 3',
       works: [
-        { id: uid(), workTypeId: 'asbuilt', amount: 480, handedOver: true, handedOverAt: makeDateInMonth(m0, 14) },
-        { id: uid(), workTypeId: 'layout', amount: 300, handedOver: false, handedOverAt: '' }
+        { id: uid(), workTypeId: 'asbuilt', amount: 480, paid: true },
+        { id: uid(), workTypeId: 'layout', amount: 300, paid: false }
       ],
       date: makeDateInMonth(m0, 12),
       phone: '+375 33 380-45-19',
-      status: 'awaiting_payment',
+      handedOver: false,
+      handedOverAt: '',
       note: 'Передать PDF и DWG'
     },
     {
       id: uid(),
       title: 'Вынос 10 осей фундамента',
-      works: [{ id: uid(), workTypeId: 'layout', amount: null, handedOver: false, handedOverAt: '' }],
+      works: [{ id: uid(), workTypeId: 'layout', amount: null, paid: false }],
       date: makeDateInMonth(m0, 18),
       phone: '+375 29 771-10-44',
-      status: 'awaiting_payment',
       handedOver: false,
       handedOverAt: '',
       note: 'Сумму уточнить после выезда'
@@ -179,10 +186,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Вынос 6 точек границ',
-      works: [{ id: uid(), workTypeId: 'layout', amount: 260, handedOver: false, handedOverAt: '' }],
+      works: [{ id: uid(), workTypeId: 'layout', amount: 260, paid: true }],
       date: makeDateInMonth(m0, 22),
       phone: '',
-      status: 'paid',
       handedOver: false,
       handedOverAt: '',
       note: ''
@@ -190,10 +196,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Сети НВК',
-      works: [{ id: uid(), workTypeId: 'asbuilt', amount: 840 }],
+      works: [{ id: uid(), workTypeId: 'asbuilt', amount: 840, paid: true }],
       date: makeDateInMonth(m1, 9),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m1, 11),
       note: ''
@@ -201,10 +206,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Участок 12 сот. под газ',
-      works: [{ id: uid(), workTypeId: 'topo', amount: 540 }],
+      works: [{ id: uid(), workTypeId: 'topo', amount: 540, paid: true }],
       date: makeDateInMonth(m1, 19),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m1, 21),
       note: ''
@@ -212,10 +216,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Участок 25 сот.',
-      works: [{ id: uid(), workTypeId: 'topo', amount: 920 }],
+      works: [{ id: uid(), workTypeId: 'topo', amount: 920, paid: true }],
       date: makeDateInMonth(m2, 16),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m2, 19),
       note: ''
@@ -223,10 +226,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Колонны ангара (16 точек)',
-      works: [{ id: uid(), workTypeId: 'layout', amount: 580 }],
+      works: [{ id: uid(), workTypeId: 'layout', amount: 580, paid: true }],
       date: makeDateInMonth(m2, 24),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m2, 25),
       note: ''
@@ -234,10 +236,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Свайное поле',
-      works: [{ id: uid(), workTypeId: 'asbuilt', amount: 890 }],
+      works: [{ id: uid(), workTypeId: 'asbuilt', amount: 890, paid: true }],
       date: makeDateInMonth(m3, 14),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m3, 16),
       note: ''
@@ -245,10 +246,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Котлован + дно',
-      works: [{ id: uid(), workTypeId: 'layout', amount: 460 }],
+      works: [{ id: uid(), workTypeId: 'layout', amount: 460, paid: true }],
       date: makeDateInMonth(m4, 15),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m4, 16),
       note: ''
@@ -256,10 +256,9 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
     {
       id: uid(),
       title: 'Участок 18 сот.',
-      works: [{ id: uid(), workTypeId: 'topo', amount: 720 }],
+      works: [{ id: uid(), workTypeId: 'topo', amount: 720, paid: true }],
       date: makeDateInMonth(m5, 19),
       phone: '',
-      status: 'paid',
       handedOver: true,
       handedOverAt: makeDateInMonth(m5, 22),
       note: ''
@@ -267,7 +266,7 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
   ];
 
   return {
-    version: 6,
+    version: 7,
     isDemo: true,
     settings: {
       theme: 'dark',
@@ -278,25 +277,18 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
 }
 
 export function normalizeJob(raw) {
-  const legacyHanded = Boolean(raw.handedOver);
-  const legacyHandedAt = legacyHanded ? normalizeISODate(raw.handedOverAt) : '';
-
+  const legacyPaid = raw.status === 'paid';
   let works = [];
 
   if (Array.isArray(raw.works) && raw.works.length > 0) {
-    const hasWorkFlags = raw.works.some((item) => typeof item?.handedOver === 'boolean');
+    const hasPaidFlags = raw.works.some((item) => typeof item?.paid === 'boolean');
     for (const item of raw.works) {
       const wtId = WORK_TYPES.some((w) => w.id === item?.workTypeId) ? item.workTypeId : 'topo';
-      const wHanded = hasWorkFlags ? Boolean(item?.handedOver) : legacyHanded;
-      const wHandedAt = wHanded
-        ? (normalizeISODate(item?.handedOverAt) || (hasWorkFlags ? '' : legacyHandedAt))
-        : '';
       works.push({
         id: String(item?.id || uid()),
         workTypeId: wtId,
         amount: normalizeOptionalAmount(item?.amount),
-        handedOver: wHanded,
-        handedOverAt: wHandedAt
+        paid: hasPaidFlags ? Boolean(item?.paid) : legacyPaid
       });
     }
   }
@@ -307,8 +299,7 @@ export function normalizeJob(raw) {
       id: uid(),
       workTypeId: wtId,
       amount: normalizeOptionalAmount(raw.amount),
-      handedOver: legacyHanded,
-      handedOverAt: legacyHandedAt
+      paid: legacyPaid
     }];
   }
 
@@ -317,7 +308,8 @@ export function normalizeJob(raw) {
     ? Math.round(priced.reduce((sum, w) => sum + w.amount, 0) * 100) / 100
     : null;
 
-  const status = raw.status === 'paid' ? 'paid' : 'awaiting_payment';
+  const handedOver = Boolean(raw.handedOver);
+  const handedOverAt = handedOver ? normalizeISODate(raw.handedOverAt) : '';
 
   const job = {
     id: String(raw.id || uid()),
@@ -327,13 +319,13 @@ export function normalizeJob(raw) {
     date: normalizeISODate(raw.date) || getTodayISO(),
     amount: totalAmount,
     phone: String(raw.phone || '').trim(),
-    status,
-    handedOver: false,
-    handedOverAt: legacyHandedAt,
+    status: 'awaiting_payment',
+    handedOver,
+    handedOverAt,
     note: String(raw.note || '').trim()
   };
 
-  return syncJobHandover(job);
+  return syncJobPayment(job);
 }
 
 export function normalizeState(raw) {
@@ -341,7 +333,7 @@ export function normalizeState(raw) {
   const theme = THEMES.includes(raw.settings?.theme) ? raw.settings.theme : 'dark';
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.map(normalizeJob) : [];
   return {
-    version: 6,
+    version: 7,
     isDemo: Boolean(raw.isDemo),
     settings: { theme, currency: DEFAULT_CURRENCY },
     jobs
@@ -412,28 +404,27 @@ export function exportJobsCSV(state) {
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((j) => {
       const works = getJobWorks(j);
-      const hs = getHandoverStats(j);
+      const ps = getPaymentStats(j);
       const worksLabel = works.length === 1
         ? getWorkType(works[0].workTypeId).name
         : works.map((w) => {
             const wt = getWorkType(w.workTypeId);
             const parts = [];
             if (w.amount !== null) parts.push(String(w.amount));
-            if (hs.partial && w.handedOver) parts.push('отдан');
+            if (ps.partial && w.paid) parts.push('оплачен');
             return parts.length > 0 ? `${wt.shortName} (${parts.join(', ')})` : wt.shortName;
           }).join(', ');
-      const st = getStatus(j.status);
-      const handoverLabel = hs.all
-        ? 'Отдан'
-        : hs.partial
-          ? `Отдано ${hs.handed}/${hs.total}`
-          : 'Не отдан';
+      const payLabel = ps.all
+        ? 'Оплачен'
+        : ps.partial
+          ? `Оплачено ${ps.paidCount}/${ps.total}`
+          : 'Не оплачено';
       return [
         j.date,
         j.title,
         worksLabel,
-        st.label,
-        handoverLabel,
+        payLabel,
+        j.handedOver ? 'Отдан' : 'Не отдан',
         j.handedOverAt || '',
         j.amount === null ? 'Не указана' : j.amount,
         j.phone,
