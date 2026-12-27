@@ -29,7 +29,6 @@ import {
 } from './geodesy.js';
 import {
   SVG_GRAPHITE,
-  SVG_HANDOVER,
   SVG_MOON,
   SVG_PAY,
   SVG_SEARCH,
@@ -336,15 +335,6 @@ function renderJobCard(job, cur) {
       <div class="swipe-actions">
         <button
           type="button"
-          class="swipe-act-btn is-handover"
-          data-action="swipe-handover"
-          data-id="${esc(job.id)}"
-        >
-          <span class="swipe-act-icon">${SVG_HANDOVER}</span>
-          <span class="swipe-act-lbl">${job.handedOver ? 'Не отдан' : 'Отдан'}</span>
-        </button>
-        <button
-          type="button"
           class="swipe-act-btn ${ps.all ? 'is-unpay' : 'is-pay'}"
           data-action="swipe-payment"
           data-id="${esc(job.id)}"
@@ -353,12 +343,12 @@ function renderJobCard(job, cur) {
           <span class="swipe-act-lbl">${ps.all ? 'Не опл.' : 'Оплачен'}</span>
         </button>
       </div>
-      <article class="job-card ${job.handedOver ? 'is-handed' : ''}" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
+      <article class="job-card" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
         <span class="job-accent" style="${buildAccentStyle(works)}"></span>
         <div class="job-info">
           <div class="job-title">${esc(job.title)}</div>
           <div class="job-meta-left">
-            <span class="job-type-label">${esc(typeSummary)}</span> · <span class="num">${esc(formatShortDate(job.date))}</span>${job.handedOver ? ` · <span>Отдан</span>` : ''}
+            <span class="job-type-label">${esc(typeSummary)}</span> · <span class="num">${esc(formatShortDate(job.date))}</span>
           </div>
           ${job.phone ? `<div class="job-sub num">${esc(job.phone)}</div>` : ''}
         </div>
@@ -567,9 +557,9 @@ function renderSummaryView(m) {
 }
 
 // =========================================================================
-// TELEGRAM-STYLE SWIPE-LEFT (REVEALS 2 BUTTONS: ОТДАН + ОПЛАЧЕН)
+// TELEGRAM-STYLE SWIPE-LEFT (REVEALS PAYMENT ACTION)
 // =========================================================================
-const SWIPE_TRAY_WIDTH = 176;
+const SWIPE_TRAY_WIDTH = 96;
 
 function closeAllSwipes(exceptRow = null) {
   document.querySelectorAll('.swipe-row.is-open').forEach((r) => {
@@ -578,15 +568,6 @@ function closeAllSwipes(exceptRow = null) {
     const c = r.querySelector('.job-card');
     if (c) c.style.transform = '';
   });
-}
-
-function toggleHandedOver(jobId) {
-  const job = state.jobs.find((j) => j.id === jobId);
-  if (!job) return;
-  job.handedOver = !Boolean(job.handedOver);
-  job.handedOverAt = job.handedOver ? getTodayISO() : '';
-  persist();
-  render();
 }
 
 function togglePaymentStatus(jobId) {
@@ -694,8 +675,8 @@ function bindSwipeCards(root) {
       suppressClickUntil = performance.now() + 320;
 
       const shouldOpen = baseOffset === 0
-        ? (currentOffset <= -60 || (delta <= -28 && velocity < -0.35))
-        : !(currentOffset >= -SWIPE_TRAY_WIDTH + 54 || (delta >= 28 && velocity > 0.35));
+        ? (currentOffset <= -42 || (delta <= -22 && velocity < -0.32))
+        : !(currentOffset >= -SWIPE_TRAY_WIDTH + 34 || (delta >= 22 && velocity > 0.32));
 
       if (shouldOpen) {
         row.classList.add('is-open');
@@ -808,8 +789,6 @@ function openJobForm(jobId = null) {
     date: getTodayISO(),
     phone: '',
     status: 'awaiting_payment',
-    handedOver: false,
-    handedOverAt: '',
     note: ''
   };
 
@@ -950,8 +929,6 @@ function openJobForm(jobId = null) {
       date: form.querySelector('#f-date').value || getTodayISO(),
       phone: form.querySelector('#f-phone').value.trim(),
       status: existing ? existing.status : 'awaiting_payment',
-      handedOver: existing ? existing.handedOver : false,
-      handedOverAt: existing ? (existing.handedOverAt || '') : '',
       note: form.querySelector('#f-note').value.trim()
     });
 
@@ -1052,8 +1029,6 @@ function openJobDetails(jobId, opts = {}) {
     <div>
       <div class="detail-kv"><span class="detail-k">Дата</span><span class="detail-v num">${esc(formatFullDate(job.date))}</span></div>
       ${job.phone ? `<div class="detail-kv"><span class="detail-k">Телефон</span><a class="detail-v detail-link num" href="${esc(telHref)}">${esc(job.phone)}</a></div>` : ''}
-      <div class="detail-kv"><span class="detail-k">Статус</span><span class="detail-v">${job.handedOver ? 'Отдан' : 'Не отдан'}</span></div>
-      ${job.handedOver && job.handedOverAt ? `<div class="detail-kv"><span class="detail-k">Дата сдачи</span><span class="detail-v num">${esc(formatFullDate(job.handedOverAt))}</span></div>` : ''}
     </div>
 
     <div class="btn-row">
@@ -1125,11 +1100,6 @@ async function handleAction(el) {
 
     case 'edit-job':
       openJobForm(el.dataset.id);
-      break;
-
-    case 'swipe-handover':
-      closeAllSwipes();
-      toggleHandedOver(el.dataset.id);
       break;
 
     case 'swipe-payment':

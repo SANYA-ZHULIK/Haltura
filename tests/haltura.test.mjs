@@ -29,21 +29,18 @@ test('defines 3 work types, payment statuses, and 3 themes', () => {
   assert.deepEqual(THEMES, ['dark', 'graphite', 'light']);
 });
 
-test('supports optional null amount, phone number, handedOver with date, and multi-work objects', () => {
+test('supports optional null amount, phone number, and multi-work objects', () => {
   const noAmount = normalizeJob({
     title: 'Вынос осей',
     amount: '',
     phone: '+375 29 111-22-33',
-    status: 'awaiting_payment',
-    handedOver: true,
-    handedOverAt: '2026-12-26'
+    status: 'awaiting_payment'
   });
   assert.equal(noAmount.amount, null);
   assert.equal(noAmount.works.length, 1);
   assert.equal(noAmount.works[0].amount, null);
   assert.equal(noAmount.phone, '+375 29 111-22-33');
-  assert.equal(noAmount.handedOver, true);
-  assert.equal(noAmount.handedOverAt, '2026-12-26');
+  assert.equal('handedOver' in noAmount, false);
 
   const multi = normalizeJob({
     title: 'Коттедж в Боровлянах',
@@ -58,9 +55,6 @@ test('supports optional null amount, phone number, handedOver with date, and mul
   assert.equal(multi.works.length, 5);
   assert.equal(multi.amount, 900);
   assert.equal(multi.workTypeId, 'topo');
-
-  const notHanded = normalizeJob({ title: 'Тест', handedOver: false, handedOverAt: '2026-12-26' });
-  assert.equal(notHanded.handedOverAt, '');
 
   const st = normalizeState({ settings: { theme: 'graphite', currency: 'USD' }, jobs: [noAmount, multi] });
   assert.equal(st.settings.theme, 'graphite');
@@ -78,12 +72,10 @@ test('computeMetrics aggregates repeated works and splits partial payments accur
         { workTypeId: 'layout', amount: 100, paid: true },
         { workTypeId: 'layout', amount: 100, paid: false }
       ],
-      date: '2026-12-05',
-      handedOver: true,
-      handedOverAt: '2026-12-06'
+      date: '2026-12-05'
     }),
-    normalizeJob({ title: 'Плита', workTypeId: 'asbuilt', date: '2026-12-15', amount: 800, status: 'awaiting_payment', handedOver: false }),
-    normalizeJob({ title: 'Старый проект', workTypeId: 'layout', date: '2025-08-10', amount: 500, status: 'paid', handedOver: true })
+    normalizeJob({ title: 'Плита', workTypeId: 'asbuilt', date: '2026-12-15', amount: 800, status: 'awaiting_payment' }),
+    normalizeJob({ title: 'Старый проект', workTypeId: 'layout', date: '2025-08-10', amount: 500, status: 'paid' })
   ];
 
   // Month: 5 weekly buckets + exact paid/unpaid split (500 paid + 900 unpaid = 1400)
@@ -115,7 +107,7 @@ test('computeMetrics aggregates repeated works and splits partial payments accur
   assert.equal(mAll.chart.buckets[1].label, '2026');
 });
 
-test('JSON backup round-trip and CSV export handle partial payments, handedOverAt, and unset amounts', () => {
+test('JSON backup round-trip and CSV export handle partial payments and unset amounts', () => {
   const demo = createDemoState('2026-12');
   const json = exportStateJSON(demo);
   const restored = parseImportedJSON(json);
@@ -124,7 +116,7 @@ test('JSON backup round-trip and CSV export handle partial payments, handedOverA
   assert.equal(restored.isDemo, false);
 
   const csv = exportJobsCSV(demo);
-  assert.ok(csv.startsWith('\uFEFFДата;Объект;Виды работ;Оплата;Статус;Дата сдачи;'));
+  assert.ok(csv.startsWith('\uFEFFДата;Объект;Виды работ;Оплата;Сумма (BYN);Телефон;Комментарий'));
   assert.ok(csv.includes('Топосъёмка (450), Разбивка (200)'));
   assert.ok(csv.includes('Оплачено 1/2'));
   assert.ok(csv.includes('Не оплачено'));
@@ -138,9 +130,7 @@ test('supports partial per-work payment and syncs job status', () => {
       { id: 'w1', workTypeId: 'topo', amount: 400, paid: true },
       { id: 'w2', workTypeId: 'layout', amount: 250, paid: false },
       { id: 'w3', workTypeId: 'layout', amount: 150, paid: false }
-    ],
-    handedOver: true,
-    handedOverAt: '2026-12-27'
+    ]
   });
 
   let ps = getPaymentStats(job);
@@ -150,8 +140,6 @@ test('supports partial per-work payment and syncs job status', () => {
   assert.equal(ps.unpaidAmount, 400);
   assert.equal(ps.partial, true);
   assert.equal(job.status, 'partial');
-  assert.equal(job.handedOver, true);
-  assert.equal(job.handedOverAt, '2026-12-27');
 
   job.works[1].paid = true;
   job.works[2].paid = true;

@@ -39,8 +39,10 @@
   --unpaid: #E57373;
   --unpaid-soft: rgba(229, 115, 115, 0.14);
 
-  --violet: #A78BFA;
-  --teal: #2DD4BF;
+  --type-topo: #FFC373;
+  --type-asbuilt: #4867D6;
+  --type-layout: #67E667;
+
   --amber: #FFA94D;
   --sky: #8ED1FC;
   --sky-soft: rgba(142, 209, 252, 0.15);
@@ -87,8 +89,6 @@
   --lime-ink: #16181C;
   --unpaid: #E07A7A;
   --unpaid-soft: rgba(224, 122, 122, 0.15);
-  --violet: #B197FC;
-  --teal: #4FD1C5;
 
   --chart-track: rgba(210, 218, 232, 0.075);
   --chart-grid: rgba(210, 218, 232, 0.075);
@@ -126,8 +126,6 @@
   --unpaid: #C84B4B;
   --unpaid-soft: rgba(200, 75, 75, 0.11);
 
-  --violet: #7C3AED;
-  --teal: #0D9488;
   --amber: #D97706;
   --sky: #2563EB;
   --sky-soft: rgba(37, 99, 235, 0.12);
@@ -613,7 +611,7 @@ button, input, select, textarea {
 .link-btn:hover { opacity: 1; }
 
 /* =========================================================================
-   TELEGRAM-STYLE SWIPE-LEFT CARDS (2 revealed actions: Отдан + Оплачен)
+   TELEGRAM-STYLE SWIPE-LEFT CARDS (1 revealed action: Оплачен)
    ========================================================================= */
 .jobs-feed {
   display: flex;
@@ -633,12 +631,11 @@ button, input, select, textarea {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 176px;
-  padding: 0 8px 0 12px;
+  width: 96px;
+  padding: 0 10px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   align-items: center;
-  gap: 8px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.18s ease;
@@ -680,11 +677,6 @@ button, input, select, textarea {
   justify-content: center;
 }
 
-.swipe-act-btn.is-handover .swipe-act-icon {
-  background: var(--sky-soft);
-  color: var(--sky);
-}
-
 .swipe-act-btn.is-pay .swipe-act-icon {
   background: var(--lime-soft);
   color: var(--lime);
@@ -717,11 +709,7 @@ button, input, select, textarea {
   justify-content: space-between;
   gap: 12px;
   will-change: transform;
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease, opacity 0.22s ease;
-}
-
-.job-card.is-handed {
-  opacity: 0.46;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease;
 }
 
 .swipe-row.is-swiping .job-card {
@@ -729,7 +717,7 @@ button, input, select, textarea {
 }
 
 .swipe-row.is-open .job-card {
-  transform: translateX(-176px);
+  transform: translateX(-96px);
 }
 
 .job-card:hover { border-color: var(--border-strong); }

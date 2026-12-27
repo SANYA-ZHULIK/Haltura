@@ -166,7 +166,7 @@ export function computeMetrics(state, { period = 'month', monthKey, year }) {
     return true;
   });
 
-  // Handed-over jobs stay included in all financial totals; partial payments split accurately
+  // Partial per-work payments split accurately between received and awaitingSum
   let received = 0;
   let awaitingSum = 0;
   for (const j of scopedJobs) {

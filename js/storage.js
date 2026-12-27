@@ -11,21 +11,21 @@ export const WORK_TYPES = [
     name: 'Топографические съёмки',
     singular: 'Топографическая съёмка',
     shortName: 'Топосъёмка',
-    colorVar: 'var(--violet)'
+    colorVar: 'var(--type-topo)'
   },
   {
     id: 'asbuilt',
     name: 'Исполнительные съёмки',
     singular: 'Исполнительная съёмка',
     shortName: 'Исполнительная',
-    colorVar: 'var(--teal)'
+    colorVar: 'var(--type-asbuilt)'
   },
   {
     id: 'layout',
     name: 'Разбивочные работы',
     singular: 'Разбивочные работы',
     shortName: 'Разбивка',
-    colorVar: 'var(--sky)'
+    colorVar: 'var(--type-layout)'
   }
 ];
 
@@ -128,7 +128,7 @@ function normalizeISODate(val) {
 
 export function createEmptyState(settings = {}) {
   return {
-    version: 7,
+    version: 8,
     isDemo: false,
     settings: {
       theme: THEMES.includes(settings.theme) ? settings.theme : 'dark',
@@ -156,8 +156,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       ],
       date: makeDateInMonth(m0, 5),
       phone: '+375 29 614-22-10',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m0, 7),
       note: 'М 1:500, DWG + PDF, вынос углов'
     },
     {
@@ -169,8 +167,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       ],
       date: makeDateInMonth(m0, 12),
       phone: '+375 33 380-45-19',
-      handedOver: false,
-      handedOverAt: '',
       note: 'Передать PDF и DWG'
     },
     {
@@ -179,8 +175,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'layout', amount: null, paid: false }],
       date: makeDateInMonth(m0, 18),
       phone: '+375 29 771-10-44',
-      handedOver: false,
-      handedOverAt: '',
       note: 'Сумму уточнить после выезда'
     },
     {
@@ -189,8 +183,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'layout', amount: 260, paid: true }],
       date: makeDateInMonth(m0, 22),
       phone: '',
-      handedOver: false,
-      handedOverAt: '',
       note: ''
     },
     {
@@ -199,8 +191,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'asbuilt', amount: 840, paid: true }],
       date: makeDateInMonth(m1, 9),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m1, 11),
       note: ''
     },
     {
@@ -209,8 +199,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'topo', amount: 540, paid: true }],
       date: makeDateInMonth(m1, 19),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m1, 21),
       note: ''
     },
     {
@@ -219,8 +207,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'topo', amount: 920, paid: true }],
       date: makeDateInMonth(m2, 16),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m2, 19),
       note: ''
     },
     {
@@ -229,8 +215,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'layout', amount: 580, paid: true }],
       date: makeDateInMonth(m2, 24),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m2, 25),
       note: ''
     },
     {
@@ -239,8 +223,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'asbuilt', amount: 890, paid: true }],
       date: makeDateInMonth(m3, 14),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m3, 16),
       note: ''
     },
     {
@@ -249,8 +231,6 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'layout', amount: 460, paid: true }],
       date: makeDateInMonth(m4, 15),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m4, 16),
       note: ''
     },
     {
@@ -259,14 +239,12 @@ export function createDemoState(anchorMonth = getCurrentMonthKey()) {
       works: [{ id: uid(), workTypeId: 'topo', amount: 720, paid: true }],
       date: makeDateInMonth(m5, 19),
       phone: '',
-      handedOver: true,
-      handedOverAt: makeDateInMonth(m5, 22),
       note: ''
     }
   ];
 
   return {
-    version: 7,
+    version: 8,
     isDemo: true,
     settings: {
       theme: 'dark',
@@ -308,9 +286,6 @@ export function normalizeJob(raw) {
     ? Math.round(priced.reduce((sum, w) => sum + w.amount, 0) * 100) / 100
     : null;
 
-  const handedOver = Boolean(raw.handedOver);
-  const handedOverAt = handedOver ? normalizeISODate(raw.handedOverAt) : '';
-
   const job = {
     id: String(raw.id || uid()),
     title: String(raw.title || 'Без названия').trim(),
@@ -320,8 +295,6 @@ export function normalizeJob(raw) {
     amount: totalAmount,
     phone: String(raw.phone || '').trim(),
     status: 'awaiting_payment',
-    handedOver,
-    handedOverAt,
     note: String(raw.note || '').trim()
   };
 
@@ -333,7 +306,7 @@ export function normalizeState(raw) {
   const theme = THEMES.includes(raw.settings?.theme) ? raw.settings.theme : 'dark';
   const jobs = Array.isArray(raw.jobs) ? raw.jobs.map(normalizeJob) : [];
   return {
-    version: 7,
+    version: 8,
     isDemo: Boolean(raw.isDemo),
     settings: { theme, currency: DEFAULT_CURRENCY },
     jobs
@@ -388,8 +361,6 @@ export function exportJobsCSV(state) {
     'Объект',
     'Виды работ',
     'Оплата',
-    'Статус',
-    'Дата сдачи',
     `Сумма (${cur})`,
     'Телефон',
     'Комментарий'
@@ -424,8 +395,6 @@ export function exportJobsCSV(state) {
         j.title,
         worksLabel,
         payLabel,
-        j.handedOver ? 'Отдан' : 'Не отдан',
-        j.handedOverAt || '',
         j.amount === null ? 'Не указана' : j.amount,
         j.phone,
         j.note
