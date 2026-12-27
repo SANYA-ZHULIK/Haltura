@@ -43,7 +43,7 @@
   --type-asbuilt: #4867D6;
   --type-layout: #67E667;
 
-  --amber: #FFA94D;
+  --partial: #5CBCC4;
   --sky: #8ED1FC;
   --sky-soft: rgba(142, 209, 252, 0.15);
 
@@ -126,7 +126,6 @@
   --unpaid: #C84B4B;
   --unpaid-soft: rgba(200, 75, 75, 0.11);
 
-  --amber: #D97706;
   --sky: #2563EB;
   --sky-soft: rgba(37, 99, 235, 0.12);
 
@@ -789,7 +788,7 @@ button, input, select, textarea {
 }
 
 .status-text.is-paid { color: var(--lime); }
-.status-text.is-partial { color: var(--amber); }
+.status-text.is-partial { color: var(--partial); }
 .status-text.is-unpaid { color: var(--unpaid); }
 
 .job-money {
