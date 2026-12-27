@@ -40,6 +40,7 @@
   --unpaid-soft: rgba(229, 115, 115, 0.14);
 
   --violet: #A78BFA;
+  --teal: #2DD4BF;
   --amber: #FFA94D;
   --sky: #8ED1FC;
   --sky-soft: rgba(142, 209, 252, 0.15);
@@ -87,6 +88,7 @@
   --unpaid: #E07A7A;
   --unpaid-soft: rgba(224, 122, 122, 0.15);
   --violet: #B197FC;
+  --teal: #4FD1C5;
 
   --chart-track: rgba(210, 218, 232, 0.075);
   --chart-grid: rgba(210, 218, 232, 0.075);
@@ -125,6 +127,7 @@
   --unpaid-soft: rgba(200, 75, 75, 0.11);
 
   --violet: #7C3AED;
+  --teal: #0D9488;
   --amber: #D97706;
   --sky: #2563EB;
   --sky-soft: rgba(37, 99, 235, 0.12);
@@ -709,6 +712,10 @@ button, input, select, textarea {
   padding: 14px 15px 14px 17px;
   overflow: hidden;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   will-change: transform;
   transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease, opacity 0.22s ease;
 }
@@ -736,27 +743,53 @@ button, input, select, textarea {
   border-radius: 0 3px 3px 0;
 }
 
-.job-top {
+.job-info {
+  min-width: 0;
+  flex: 1;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 6px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.job-title {
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .job-meta-left {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 5px;
-  min-width: 0;
   font-size: var(--fs-sm);
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 
 .job-type-label {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-secondary);
+}
+
+.job-sub {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  text-align: right;
 }
 
 /* Borderless clean status typography */
@@ -770,39 +803,6 @@ button, input, select, textarea {
 .status-text.is-paid { color: var(--lime); }
 .status-text.is-partial { color: var(--amber); }
 .status-text.is-unpaid { color: var(--unpaid); }
-
-.job-main {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.job-info {
-  min-width: 0;
-  flex: 1;
-}
-
-.job-title {
-  font-size: var(--fs-base);
-  font-weight: 500;
-  color: var(--text-primary);
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.job-sub {
-  font-size: var(--fs-sm);
-  font-weight: 400;
-  color: var(--text-secondary);
-  margin-top: 3px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .job-money {
   text-align: right;

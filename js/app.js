@@ -355,21 +355,15 @@ function renderJobCard(job, cur) {
       </div>
       <article class="job-card ${job.handedOver ? 'is-handed' : ''}" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
         <span class="job-accent" style="${buildAccentStyle(works)}"></span>
-        <div class="job-top">
+        <div class="job-info">
+          <div class="job-title">${esc(job.title)}</div>
           <div class="job-meta-left">
-            <span class="job-type-label">${esc(typeSummary)}</span>
-            <span>·</span>
-            <span class="num">${esc(formatShortDate(job.date))}</span>
-            ${job.handedOver ? `<span>· Отдан</span>` : ''}
+            <span class="job-type-label">${esc(typeSummary)}</span> · <span class="num">${esc(formatShortDate(job.date))}</span>${job.handedOver ? ` · <span>Отдан</span>` : ''}
           </div>
-          <span class="status-text ${statusCss} num">${esc(statusLabel)}</span>
+          ${job.phone ? `<div class="job-sub num">${esc(job.phone)}</div>` : ''}
         </div>
-
-        <div class="job-main">
-          <div class="job-info">
-            <div class="job-title">${esc(job.title)}</div>
-            ${job.phone ? `<div class="job-sub num">${esc(job.phone)}</div>` : ''}
-          </div>
+        <div class="job-right">
+          <span class="status-text ${statusCss} num">${esc(statusLabel)}</span>
           <div class="job-money">
             ${amountHtml}
           </div>

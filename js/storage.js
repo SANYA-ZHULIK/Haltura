@@ -18,7 +18,7 @@ export const WORK_TYPES = [
     name: 'Исполнительные съёмки',
     singular: 'Исполнительная съёмка',
     shortName: 'Исполнительная',
-    colorVar: 'var(--amber)'
+    colorVar: 'var(--teal)'
   },
   {
     id: 'layout',

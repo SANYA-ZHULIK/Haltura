@@ -1,15 +1,15 @@
-const CACHE_NAME = 'levak-geo-v14';
+const CACHE_NAME = 'levak-geo-v15';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json?v=14',
-  './css/styles.css?v=14',
-  './js/app.js?v=14',
+  './manifest.json?v=15',
+  './css/styles.css?v=15',
+  './js/app.js?v=15',
   './js/utils.js',
   './js/storage.js',
   './js/geodesy.js',
   './assets/logo.png',
-  './assets/logo-transparent.png?v=14',
+  './assets/logo-transparent.png?v=15',
   './assets/favicon.png',
   './assets/icon-180.png',
   './assets/icon-192.png',
