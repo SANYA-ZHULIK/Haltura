@@ -7,6 +7,7 @@ import {
   exportJobsCSV,
   exportStateJSON,
   getCurrentMonthKey,
+  getHandoverStats,
   getJobWorks,
   getStatus,
   getTodayISO,
@@ -15,7 +16,8 @@ import {
   normalizeJob,
   parseImportedJSON,
   saveState,
-  shiftMonthKey
+  shiftMonthKey,
+  syncJobHandover
 } from './storage.js';
 import {
   computeMetrics,
@@ -302,6 +304,7 @@ function buildAccentStyle(works) {
 
 function renderJobCard(job, cur) {
   const works = getJobWorks(job);
+  const hs = getHandoverStats(job);
   const typeSummary = formatWorksSummary(works, ', ');
   const st = getStatus(job.status);
   const isPaid = job.status === 'paid';
@@ -310,6 +313,12 @@ function renderJobCard(job, cur) {
   const amountHtml = hasAmount
     ? `<div class="job-amount num ${isPaid ? 'is-paid' : 'is-unpaid'}">${isPaid ? '+' : ''}${formatMoney(job.amount, cur)}</div>`
     : `<div class="job-amount is-empty">Не указана</div>`;
+
+  const handoverMeta = hs.all
+    ? `<span>· Отдан</span>`
+    : hs.partial
+      ? `<span class="job-meta-partial num">· Отдано ${hs.handed}/${hs.total}</span>`
+      : '';
 
   return `
     <div class="swipe-row" data-swipe-id="${esc(job.id)}">
@@ -321,7 +330,7 @@ function renderJobCard(job, cur) {
           data-id="${esc(job.id)}"
         >
           <span class="swipe-act-icon">${SVG_HANDOVER}</span>
-          <span class="swipe-act-lbl">${job.handedOver ? 'Не отдан' : 'Отдан'}</span>
+          <span class="swipe-act-lbl">${hs.all ? 'Не отдан' : 'Отдан'}</span>
         </button>
         <button
           type="button"
@@ -333,14 +342,14 @@ function renderJobCard(job, cur) {
           <span class="swipe-act-lbl">${isPaid ? 'Не опл.' : 'Оплачен'}</span>
         </button>
       </div>
-      <article class="job-card ${job.handedOver ? 'is-handed' : ''}" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
+      <article class="job-card ${hs.all ? 'is-handed' : ''}" data-action="view-job" data-id="${esc(job.id)}" role="button" tabindex="0">
         <span class="job-accent" style="${buildAccentStyle(works)}"></span>
         <div class="job-top">
           <div class="job-meta-left">
             <span class="job-type-label">${esc(typeSummary)}</span>
             <span>·</span>
             <span class="num">${esc(formatShortDate(job.date))}</span>
-            ${job.handedOver ? `<span>· Отдан</span>` : ''}
+            ${handoverMeta}
           </div>
           <span class="status-text ${st.css}">${esc(st.label)}</span>
         </div>
@@ -569,10 +578,44 @@ function closeAllSwipes(exceptRow = null) {
 function toggleHandedOver(jobId) {
   const job = state.jobs.find((j) => j.id === jobId);
   if (!job) return;
-  job.handedOver = !Boolean(job.handedOver);
-  job.handedOverAt = job.handedOver ? getTodayISO() : '';
+  const works = getJobWorks(job);
+  const hs = getHandoverStats(job);
+  const today = getTodayISO();
+
+  if (hs.all) {
+    works.forEach((w) => {
+      w.handedOver = false;
+      w.handedOverAt = '';
+    });
+  } else {
+    works.forEach((w) => {
+      if (!w.handedOver) {
+        w.handedOver = true;
+        w.handedOverAt = today;
+      }
+    });
+  }
+
+  job.works = works;
+  syncJobHandover(job);
   persist();
   render();
+}
+
+function toggleWorkHandedOver(jobId, workId) {
+  const job = state.jobs.find((j) => j.id === jobId);
+  if (!job) return;
+  const works = getJobWorks(job);
+  const work = works.find((w) => w.id === workId);
+  if (!work) return;
+
+  work.handedOver = !Boolean(work.handedOver);
+  work.handedOverAt = work.handedOver ? getTodayISO() : '';
+  job.works = works;
+  syncJobHandover(job);
+  persist();
+  render();
+  openJobDetails(jobId, { preserveScroll: true });
 }
 
 function togglePaymentStatus(jobId) {
@@ -737,7 +780,6 @@ function renderWorkEntryHTML(entry, cur, canRemove) {
   return `
     <div class="work-entry" data-work-id="${esc(entry.id || uid())}">
       <div class="work-type-wrap">
-        <span class="work-dot" style="background:${wt.colorVar}"></span>
         <select class="work-type-select" aria-label="Вид работы">
           ${WORK_TYPES.map((w) => `
             <option value="${esc(w.id)}" ${w.id === wt.id ? 'selected' : ''}>${esc(w.shortName)}</option>
@@ -767,7 +809,7 @@ function openJobForm(jobId = null) {
   const cur = DEFAULT_CURRENCY;
   const data = job || {
     title: '',
-    works: [{ id: uid(), workTypeId: 'topo', amount: null }],
+    works: [{ id: uid(), workTypeId: 'topo', amount: null, handedOver: false, handedOverAt: '' }],
     date: getTodayISO(),
     phone: '',
     status: 'awaiting_payment',
@@ -777,6 +819,7 @@ function openJobForm(jobId = null) {
   };
 
   const initialWorks = getJobWorks(data);
+  const existingWorkMap = new Map(initialWorks.map((w) => [w.id, w]));
 
   openModal(job ? 'Изменить' : 'Новый объект', `
     <form id="job-form" data-edit-id="${esc(job?.id || '')}" style="display:flex; flex-direction:column; gap:14px;">
@@ -790,16 +833,14 @@ function openJobForm(jobId = null) {
           <span class="field-label">Работы</span>
           <span class="field-hint num" id="f-works-hint"></span>
         </div>
-        <div class="works-list" id="works-list">
-          ${initialWorks.map((w) => renderWorkEntryHTML(w, cur, initialWorks.length > 1)).join('')}
-        </div>
-        <div class="work-add-bar" id="work-add-bar">
-          ${WORK_TYPES.map((w) => `
-            <button type="button" class="work-add-chip" data-add-work="${esc(w.id)}">
-              <span class="work-dot" style="background:${w.colorVar}"></span>
-              <span>+ ${esc(w.shortName)}</span>
-            </button>
-          `).join('')}
+        <div class="works-card">
+          <div class="works-list" id="works-list">
+            ${initialWorks.map((w) => renderWorkEntryHTML(w, cur, initialWorks.length > 1)).join('')}
+          </div>
+          <button type="button" class="works-add-row" id="btn-add-work-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Добавить работу</span>
+          </button>
         </div>
       </div>
 
@@ -855,13 +896,6 @@ function openJobForm(jobId = null) {
     }
   };
 
-  worksListEl.addEventListener('change', (ev) => {
-    const sel = ev.target.closest('.work-type-select');
-    if (!sel) return;
-    const dot = sel.closest('.work-type-wrap')?.querySelector('.work-dot');
-    if (dot) dot.style.background = getWorkType(sel.value).colorVar;
-  });
-
   worksListEl.addEventListener('input', (ev) => {
     if (ev.target.closest('.work-amount-input')) syncWorksUI();
   });
@@ -875,11 +909,13 @@ function openJobForm(jobId = null) {
     syncWorksUI();
   });
 
-  form.querySelector('#work-add-bar').addEventListener('click', (ev) => {
-    const btn = ev.target.closest('[data-add-work]');
-    if (!btn) return;
-    const typeId = btn.dataset.addWork;
-    worksListEl.insertAdjacentHTML('beforeend', renderWorkEntryHTML({ id: uid(), workTypeId: typeId, amount: null }, cur, true));
+  form.querySelector('#btn-add-work-row').addEventListener('click', () => {
+    const lastSelect = worksListEl.querySelector('.work-entry:last-child .work-type-select');
+    const nextType = lastSelect ? lastSelect.value : 'topo';
+    worksListEl.insertAdjacentHTML(
+      'beforeend',
+      renderWorkEntryHTML({ id: uid(), workTypeId: nextType, amount: null }, cur, true)
+    );
     syncWorksUI();
   });
 
@@ -898,12 +934,16 @@ function openJobForm(jobId = null) {
     }
 
     const works = [...worksListEl.querySelectorAll('.work-entry')].map((entry) => {
+      const workId = entry.dataset.workId || uid();
+      const prevWork = existingWorkMap.get(workId);
       const rawAmountStr = entry.querySelector('.work-amount-input').value.trim();
       const parsed = rawAmountStr ? parseAmount(rawAmountStr) : 0;
       return {
-        id: entry.dataset.workId || uid(),
+        id: workId,
         workTypeId: entry.querySelector('.work-type-select').value,
-        amount: parsed > 0 ? parsed : null
+        amount: parsed > 0 ? parsed : null,
+        handedOver: prevWork ? Boolean(prevWork.handedOver) : false,
+        handedOverAt: prevWork && prevWork.handedOver ? (prevWork.handedOverAt || '') : ''
       };
     });
 
@@ -943,6 +983,7 @@ function openJobDetails(jobId, opts = {}) {
 
   const cur = DEFAULT_CURRENCY;
   const works = getJobWorks(job);
+  const hs = getHandoverStats(job);
   const worksHeader = works.length === 1
     ? getWorkType(works[0].workTypeId).name
     : formatWorksSummary(works, ' · ');
@@ -951,20 +992,46 @@ function openJobDetails(jobId, opts = {}) {
   const hasAmount = job.amount !== null && job.amount !== undefined;
   const telHref = job.phone ? `tel:${job.phone.replace(/[^+\d]/g, '')}` : '';
 
-  const worksBreakdown = works.length > 1
-    ? works.map((w) => {
-        const wt = getWorkType(w.workTypeId);
-        const amtText = w.amount !== null && w.amount !== undefined ? formatMoney(w.amount, cur) : 'Не указана';
-        return `
-          <div class="detail-kv">
-            <span class="detail-k detail-work-k">
-              <span class="work-dot" style="background:${wt.colorVar}"></span>
-              ${esc(wt.shortName)}
-            </span>
-            <span class="detail-v num">${esc(amtText)}</span>
-          </div>
-        `;
-      }).join('')
+  const handoverText = hs.all
+    ? 'Отдан'
+    : hs.partial
+      ? `Отдано ${hs.handed} из ${hs.total}`
+      : 'Не отдан';
+
+  const worksSection = works.length > 1
+    ? `
+      <div class="detail-works">
+        <div class="detail-works-head">
+          <span>Работы</span>
+          <span class="num">${hs.handed}/${hs.total} отдано</span>
+        </div>
+        <div class="detail-works-list">
+          ${works.map((w) => {
+            const wt = getWorkType(w.workTypeId);
+            const amtText = w.amount !== null && w.amount !== undefined ? formatMoney(w.amount, cur) : 'Не указана';
+            const dateTag = w.handedOver && w.handedOverAt ? ` · ${formatShortDate(w.handedOverAt)}` : '';
+            return `
+              <button
+                type="button"
+                class="detail-work-row ${w.handedOver ? 'is-handed' : ''}"
+                data-action="toggle-work-handover"
+                data-job-id="${esc(job.id)}"
+                data-work-id="${esc(w.id)}"
+                aria-pressed="${w.handedOver ? 'true' : 'false'}"
+              >
+                <span class="detail-work-left">
+                  <span class="detail-work-check" aria-hidden="true"></span>
+                  <span class="detail-work-name">
+                    ${esc(wt.shortName)}${dateTag ? `<span class="detail-work-date num">${esc(dateTag)}</span>` : ''}
+                  </span>
+                </span>
+                <span class="detail-work-amt num">${esc(amtText)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `
     : '';
 
   openModal(job.title, `
@@ -982,12 +1049,13 @@ function openJobDetails(jobId, opts = {}) {
       ${job.note ? `<div class="detail-desc">${esc(job.note)}</div>` : ''}
     </div>
 
+    ${worksSection}
+
     <div>
-      ${worksBreakdown}
       <div class="detail-kv"><span class="detail-k">Дата</span><span class="detail-v num">${esc(formatFullDate(job.date))}</span></div>
       ${job.phone ? `<div class="detail-kv"><span class="detail-k">Телефон</span><a class="detail-v detail-link num" href="${esc(telHref)}">${esc(job.phone)}</a></div>` : ''}
-      <div class="detail-kv"><span class="detail-k">Статус</span><span class="detail-v">${job.handedOver ? 'Отдан' : 'Не отдан'}</span></div>
-      ${job.handedOver && job.handedOverAt ? `<div class="detail-kv"><span class="detail-k">Дата сдачи</span><span class="detail-v num">${esc(formatFullDate(job.handedOverAt))}</span></div>` : ''}
+      <div class="detail-kv"><span class="detail-k">Статус</span><span class="detail-v">${esc(handoverText)}</span></div>
+      ${hs.all && job.handedOverAt ? `<div class="detail-kv"><span class="detail-k">Дата сдачи</span><span class="detail-v num">${esc(formatFullDate(job.handedOverAt))}</span></div>` : ''}
     </div>
 
     <div class="btn-row">
@@ -1069,6 +1137,10 @@ async function handleAction(el) {
     case 'swipe-payment':
       closeAllSwipes();
       togglePaymentStatus(el.dataset.id);
+      break;
+
+    case 'toggle-work-handover':
+      toggleWorkHandedOver(el.dataset.jobId, el.dataset.workId);
       break;
 
     case 'delete-job': {

@@ -9,9 +9,11 @@ import {
   createEmptyState,
   exportJobsCSV,
   exportStateJSON,
+  getHandoverStats,
   normalizeJob,
   normalizeState,
-  parseImportedJSON
+  parseImportedJSON,
+  syncJobHandover
 } from '../js/storage.js';
 import { computeMetrics } from '../js/geodesy.js';
 
@@ -123,6 +125,37 @@ test('JSON backup round-trip and CSV export handle multi-work jobs, handedOverAt
   const csv = exportJobsCSV(demo);
   assert.ok(csv.startsWith('\uFEFFДата;Объект;Виды работ;Оплата;Статус;Дата сдачи;'));
   assert.ok(csv.includes('Топосъёмка (450), Разбивка (200)'));
+  assert.ok(csv.includes('Отдано 1/2'));
   assert.ok(csv.includes('Не оплачено'));
   assert.ok(csv.includes('Не указана'));
+});
+
+test('supports partial per-work handover and syncs job handover status', () => {
+  const job = normalizeJob({
+    title: 'Коттедж',
+    works: [
+      { id: 'w1', workTypeId: 'topo', amount: 400, handedOver: true, handedOverAt: '2026-12-20' },
+      { id: 'w2', workTypeId: 'layout', amount: 250, handedOver: false, handedOverAt: '' },
+      { id: 'w3', workTypeId: 'layout', amount: 150, handedOver: false, handedOverAt: '' }
+    ]
+  });
+
+  let hs = getHandoverStats(job);
+  assert.equal(hs.handed, 1);
+  assert.equal(hs.total, 3);
+  assert.equal(hs.partial, true);
+  assert.equal(job.handedOver, false);
+  assert.equal(job.handedOverAt, '');
+
+  // Hand over remaining works
+  job.works[1].handedOver = true;
+  job.works[1].handedOverAt = '2026-12-22';
+  job.works[2].handedOver = true;
+  job.works[2].handedOverAt = '2026-12-27';
+  syncJobHandover(job);
+
+  hs = getHandoverStats(job);
+  assert.equal(hs.all, true);
+  assert.equal(job.handedOver, true);
+  assert.equal(job.handedOverAt, '2026-12-27');
 });
